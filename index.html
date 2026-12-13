@@ -250,14 +250,42 @@ const when = (iso) => iso ? new Date(iso).toLocaleString("en-IE", { dateStyle:"m
 
 TRENDS.forEach(([id, name]) => $("wiTrend").insertAdjacentHTML("beforeend", `<option value="${id}">${esc(name)}</option>`));
 
+// GDELT news volume is read here, in the visitor's browser, because GDELT blocks Cloudflare's shared addresses.
+// GDELT asks for one request every 5 seconds, so calls are spaced 5.5 s apart and kept for 15 minutes.
+const GDELT_TTL = 15 * 60 * 1000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let QUERIES = null;
+async function readGdelt(onProgress) {
+  if (!QUERIES) {
+    try { QUERIES = (await (await fetch(WORKER_URL + "/queries")).json()).queries || []; } catch { QUERIES = []; }
+  }
+  const out = {}; let last = 0;
+  for (let i = 0; i < QUERIES.length; i++) {
+    const q = QUERIES[i], key = "gdelt:" + q;
+    let hit = null; try { hit = JSON.parse(localStorage.getItem(key) || "null"); } catch {}
+    if (hit && Date.now() - Date.parse(hit.read_at) < GDELT_TTL) { out[q] = hit; continue; }
+    const wait = last + 5500 - Date.now(); if (wait > 0) await sleep(wait);
+    last = Date.now(); onProgress(i + 1, QUERIES.length);
+    try {
+      const r = await fetch("https://api.gdeltproject.org/api/v2/doc/doc?query=" + encodeURIComponent(q) + "&mode=timelinevol&format=json&timespan=12m");
+      if (!r.ok) continue;
+      const j = await r.json();
+      const entry = { points: (j.timeline?.[0]?.data || []).map((p) => [p.date, p.value]), read_at: new Date().toISOString() };
+      if (entry.points.length) { out[q] = entry; try { localStorage.setItem(key, JSON.stringify(entry)); } catch {} }
+    } catch { /* no reading for this one; the Worker marks it and caps the row at TEST */ }
+  }
+  return out;
+}
+
 async function ask(question, whatIf) {
   question = question.trim();
   if (!question) { $("status").textContent = "Please type a question."; return; }
   document.querySelectorAll("#askzone button").forEach((b) => b.disabled = true);
-  $("status").textContent = "Reading the Sheet and live sources. The first question can take up to 2 minutes while the live sources load; after that it is quick.";
   try {
+    const gdelt = await readGdelt((i, n) => { $("status").textContent = `Reading live news volume from GDELT (${i} of ${n}). This only happens once every 15 minutes.`; });
+    $("status").textContent = "Reading the Sheet, Wikipedia and the exchange rate, then asking the AI to explain...";
     const res = await fetch(WORKER_URL.replace(/\/$/, "") + "/ask", { method:"POST", headers:{ "content-type":"application/json" },
-      body: JSON.stringify({ question, what_if: whatIf || {} }) });
+      body: JSON.stringify({ question, what_if: whatIf || {}, gdelt }) });
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
     render(data);

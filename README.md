@@ -31,7 +31,7 @@ Type a number in the Sheet's `rehearsal_heat` or `rehearsal_budget` column for a
 ## Live sources
 
 - Wikipedia daily pageviews, Wikimedia REST API, last 365 days (sent with a descriptive User-Agent).
-- GDELT DOC 2.0 `timelinevol`, `timespan=12m` (tested 13 Dec 2026: returns daily values back to 19 Dec 2025, so about 12 months). GDELT asks for one request every 5 seconds, so the Worker queues calls and caches for 15 minutes. The first question after a quiet spell takes about 45 seconds.
+- GDELT DOC 2.0 `timelinevol`, `timespan=12m` (tested 13 Dec 2026: daily values back to 19 Dec 2025, so about 12 months). GDELT refuses Cloudflare's shared addresses, so the page reads it in the visitor's browser (one request every 5.5 seconds, kept 15 minutes in the browser) and sends the raw daily points to the Worker, which computes the ratio. The Worker only tries GDELT itself for a query the browser could not read. The page gets the query list from `GET /queries`.
 - Frankfurter (ECB reference rates): latest EUR/USD and the 90-day average.
 
 ## Safety check before submitting

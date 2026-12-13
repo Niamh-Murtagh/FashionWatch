@@ -389,32 +389,52 @@ function cors(env, req) {
 }
 const json = (obj, status, headers) => new Response(JSON.stringify(obj, null, 1), { status, headers: { "content-type": "application/json", ...headers } });
 
-export async function buildResult(env, overrides = {}) {
+async function readSheet(env) {
   if (!env.SHEET_CSV_URL) throw new Error("SHEET_CSV_URL is not set on the Worker.");
-  const sheetReadAt = new Date().toISOString();
   const sheetRes = await fetch(env.SHEET_CSV_URL + (env.SHEET_CSV_URL.includes("?") ? "&" : "?") + "t=" + Date.now(), { cf: { cacheTtl: 0 } });
   if (!sheetRes.ok) throw new Error(`Could not read the Google Sheet (HTTP ${sheetRes.status}).`);
-  const rows = parseCSV(await sheetRes.text()).filter((r) => r.trend_id);
+  return parseCSV(await sheetRes.text()).filter((r) => r.trend_id);
+}
+
+// GDELT readings fetched by the visitor's browser (GDELT blocks Cloudflare's shared addresses).
+// The browser sends the raw daily points; the ratio is still computed here, by code.
+export function gdeltFromBrowser(entry, query) {
+  if (!entry || !Array.isArray(entry.points) || entry.points.length < 14 || entry.points.length > 450) return null;
+  const pts = entry.points.filter((p) => Array.isArray(p) && typeof p[0] === "string" && Number.isFinite(p[1]) && p[1] >= 0);
+  if (pts.length !== entry.points.length) return null;
+  const today = isoDay(new Date()).replace(/-/g, "");
+  const full = pts.filter((p) => !p[0].startsWith(today));
+  const r = seriesRatio(full.map((p) => p[1]));
+  const readAt = typeof entry.read_at === "string" && !isNaN(Date.parse(entry.read_at)) ? new Date(entry.read_at).toISOString() : null;
+  return { ...r, source: "GDELT DOC 2.0 news volume (read by the visitor's browser), query: " + query,
+    window: full.length ? `${full[0][0].slice(0, 8)} to ${full.at(-1)[0].slice(0, 8)}` : null, read_at: readAt };
+}
+
+export async function buildResult(env, overrides = {}, browserGdelt = {}) {
+  const sheetReadAt = new Date().toISOString();
+  const rows = await readSheet(env);
   const summary = await cached("summary", 3600, async () => (await fetch(env.SUMMARY_URL)).json());
 
   // which live readings this question needs (rows on a rehearsal heat need no GDELT reading)
   const needs = rows.map((r) => ({ id: r.trend_id, wiki: r.wiki_article,
     news: num(overrides[r.trend_id]?.heat) == null && num(r.rehearsal_heat) == null ? r.news_query : null }));
-  const bundleKey = JSON.stringify(rows.map((r) => [r.wiki_article, r.news_query]));
+  const bundleKey = JSON.stringify(rows.map((r) => r.wiki_article));
   let bundle = await bundleGet(bundleKey);
   if (!bundle) {
     const fxNow = await fetchFx();
     const wikis = await Promise.all(needs.map((n) => (n.wiki ? fetchWiki(n.wiki) : { ratio: null, error: "no wiki_article" })));
-    const gdelts = [];
-    for (const r of rows) gdelts.push(r.news_query ? await fetchGdelt(r.news_query) : { ratio: null, error: "no news_query" });
-    bundle = { fx: fxNow, wiki: wikis, gdelt: gdelts };
-    if (!fxNow.error && wikis.every((w) => !w.error) && gdelts.every((g) => !g.error)) await bundlePut(bundleKey, bundle);
+    bundle = { fx: fxNow, wiki: wikis };
+    if (!fxNow.error && wikis.every((w) => !w.error)) await bundlePut(bundleKey, bundle);
   }
   const fx = bundle.fx;
   const live = {};
-  needs.forEach((n, i) => {
-    live[n.id] = { wiki: bundle.wiki[i], gdelt: n.news ? bundle.gdelt[i] : { ratio: null, error: "not needed (rehearsal)" } };
-  });
+  for (let i = 0; i < needs.length; i++) {
+    const n = needs[i];
+    let gdelt;
+    if (!n.news) gdelt = { ratio: null, error: rows[i].news_query ? "not needed (rehearsal)" : "no news_query" };
+    else gdelt = gdeltFromBrowser(browserGdelt[n.news], n.news) || await fetchGdelt(n.news); // Worker tries itself only if the browser had no reading
+    live[n.id] = { wiki: bundle.wiki[i], gdelt };
+  }
   const result = runPolicy(rows, summary, live, fx && !fx.error ? fx : null, overrides);
   return { result, meta: { sheet_read_at: sheetReadAt, sheet_source: "Google Sheet (published CSV), fictional values",
     summary_meta: { generated_on: summary.meta.generated_on, source: summary.meta.source, aw_window: summary.meta.aw_window, scope: summary.meta.scope },
@@ -427,6 +447,10 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { headers: h });
     const url = new URL(req.url);
     if (req.method === "GET" && url.pathname === "/health") return json({ ok: true, time: new Date().toISOString() }, 200, h);
+    if (req.method === "GET" && url.pathname === "/queries") {
+      try { const rows = await readSheet(env); return json({ queries: [...new Set(rows.map((r) => r.news_query).filter(Boolean))] }, 200, h); }
+      catch (e) { return json({ error: String(e.message || e) }, 502, h); }
+    }
     if (req.method !== "POST" || url.pathname !== "/ask") return json({ error: "Use POST /ask" }, 404, h);
 
     let body;
@@ -447,7 +471,9 @@ export default {
     }
 
     try {
-      const { result, meta, summary } = await buildResult(env, overrides);
+      const browserGdelt = {};
+      for (const [k, v] of Object.entries(body.gdelt || {}).slice(0, 12)) browserGdelt[String(k).slice(0, 200)] = v;
+      const { result, meta, summary } = await buildResult(env, overrides, browserGdelt);
       const explanation = await callAI(env, question, { table: aiTable(result), big_data_summary: bigDataExtracts(summary), what_if: overrides });
       return json({ question, out_of_scope: false, generated_at: new Date().toISOString(), meta, fx: result.fx,
         unspent_eur: result.rows.unspent_eur, table: result.rows, big_data: bigDataExtracts(summary), explanation }, 200, h);
