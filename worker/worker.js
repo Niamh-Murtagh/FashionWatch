@@ -253,7 +253,7 @@ async function fetchWiki(article) {
   const url = `https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/${encodeURIComponent(article.replace(/ /g, "_"))}/daily/${ymd(start)}/${ymd(end)}`;
   return cached("wiki:" + article, CACHE_SECONDS, async () => {
     try {
-      const res = await fetch(url, { headers: { "User-Agent": UA, "Api-User-Agent": UA } });
+      const res = await fetch(url, { headers: { "User-Agent": UA, "Api-User-Agent": UA }, signal: AbortSignal.timeout(10000) });
       if (!res.ok) return { ratio: null, error: `HTTP ${res.status}`, source: url };
       const items = (await res.json()).items || [];
       const r = seriesRatio(items.map((i) => i.views));
@@ -277,7 +277,7 @@ async function fetchGdelt(query) {
     for (let attempt = 0; attempt < 2; attempt++) {
       await gdeltSlot();
       try {
-        const res = await fetch(url, { headers: { "User-Agent": UA } });
+        const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(12000) });
         if (res.status === 429) continue;
         if (!res.ok) return { ratio: null, error: `HTTP ${res.status}`, source: url };
         const data = await res.json();
@@ -299,8 +299,8 @@ async function fetchFx() {
     try {
       const end = new Date(), start = daysAgo(90, end);
       const [l, s] = await Promise.all([
-        fetch("https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD").then((r) => r.json()),
-        fetch(`https://api.frankfurter.dev/v1/${isoDay(start)}..${isoDay(end)}?base=EUR&symbols=USD`).then((r) => r.json()),
+        fetch("https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD", { signal: AbortSignal.timeout(10000) }).then((r) => r.json()),
+        fetch(`https://api.frankfurter.dev/v1/${isoDay(start)}..${isoDay(end)}?base=EUR&symbols=USD`, { signal: AbortSignal.timeout(10000) }).then((r) => r.json()),
       ]);
       const vals = Object.values(s.rates || {}).map((x) => x.USD).filter(Number.isFinite);
       return { latest: l.rates.USD, latest_date: l.date, avg90: mean(vals), avg90_days: vals.length,
@@ -340,10 +340,16 @@ async function callAI(env, question, payload) {
   const p = env.AI_PROVIDER.toLowerCase();
   let res, text;
   if (p === "anthropic") {
-    res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
-      headers: { "x-api-key": env.AI_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: env.AI_MODEL, max_tokens: 900, system: AI_RULES, messages: [{ role: "user", content: user }] }) });
-    const j = await res.json(); text = j.content?.map((c) => c.text || "").join("") || j.error?.message;
+    // Opus 5.5 always thinks (adaptive); effort "low" keeps it quick, since the job is only to explain given numbers.
+    // max_tokens leaves room for thinking plus the answer. "fallbacks" retries on another model if a safety filter declines.
+    res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", signal: AbortSignal.timeout(90000),
+      headers: { "x-api-key": env.AI_API_KEY, "anthropic-version": "2023-06-01", "anthropic-beta": "server-side-fallback-2026-07-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: env.AI_MODEL, max_tokens: 8000, output_config: { effort: "low" }, fallbacks: "default",
+        system: AI_RULES, messages: [{ role: "user", content: user }] }) });
+    const j = await res.json();
+    text = (j.content || []).filter((c) => c.type === "text").map((c) => c.text).join("").trim();
+    if (!text) text = j.stop_reason === "refusal" ? "The AI declined to explain this one. The table is still correct." :
+      j.error?.message || `No explanation returned (stop reason: ${j.stop_reason}).`;
   } else if (p === "openai") {
     res = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST",
       headers: { authorization: `Bearer ${env.AI_API_KEY}`, "content-type": "application/json" },
