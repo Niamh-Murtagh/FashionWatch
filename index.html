@@ -286,7 +286,7 @@ async function ask(question, whatIf) {
     const gdelt = await readGdelt((i, n) => { $("status").textContent = `Reading live news volume from GDELT (${i} of ${n}). This only happens once every 15 minutes.`; });
     $("status").textContent = "Reading the Sheet, Wikipedia and the exchange rate, then asking the AI to explain...";
     const res = await fetch(WORKER_URL.replace(/\/$/, "") + "/ask", { method:"POST", headers:{ "content-type":"application/json" },
-      body: JSON.stringify({ question, what_if: whatIf || {}, gdelt }) });
+      body: JSON.stringify({ question, what_if: whatIf || {}, gdelt, gdelt_tried: QUERIES.length > 0 }) });
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
     render(data);

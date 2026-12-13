@@ -410,7 +410,7 @@ export function gdeltFromBrowser(entry, query) {
     window: full.length ? `${full[0][0].slice(0, 8)} to ${full.at(-1)[0].slice(0, 8)}` : null, read_at: readAt };
 }
 
-export async function buildResult(env, overrides = {}, browserGdelt = {}) {
+export async function buildResult(env, overrides = {}, browserGdelt = {}, browserTried = false) {
   const sheetReadAt = new Date().toISOString();
   const rows = await readSheet(env);
   const summary = await cached("summary", 3600, async () => (await fetch(env.SUMMARY_URL)).json());
@@ -432,7 +432,8 @@ export async function buildResult(env, overrides = {}, browserGdelt = {}) {
     const n = needs[i];
     let gdelt;
     if (!n.news) gdelt = { ratio: null, error: rows[i].news_query ? "not needed (rehearsal)" : "no news_query" };
-    else gdelt = gdeltFromBrowser(browserGdelt[n.news], n.news) || await fetchGdelt(n.news); // Worker tries itself only if the browser had no reading
+    else gdelt = gdeltFromBrowser(browserGdelt[n.news], n.news) ||
+      (browserTried ? { ratio: null, error: "GDELT gave the browser no reading (usually its rate limit)" } : await fetchGdelt(n.news));
     live[n.id] = { wiki: bundle.wiki[i], gdelt };
   }
   const result = runPolicy(rows, summary, live, fx && !fx.error ? fx : null, overrides);
@@ -473,7 +474,7 @@ export default {
     try {
       const browserGdelt = {};
       for (const [k, v] of Object.entries(body.gdelt || {}).slice(0, 12)) browserGdelt[String(k).slice(0, 200)] = v;
-      const { result, meta, summary } = await buildResult(env, overrides, browserGdelt);
+      const { result, meta, summary } = await buildResult(env, overrides, browserGdelt, body.gdelt_tried === true);
       const explanation = await callAI(env, question, { table: aiTable(result), big_data_summary: bigDataExtracts(summary), what_if: overrides });
       return json({ question, out_of_scope: false, generated_at: new Date().toISOString(), meta, fx: result.fx,
         unspent_eur: result.rows.unspent_eur, table: result.rows, big_data: bigDataExtracts(summary), explanation }, 200, h);
