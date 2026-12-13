@@ -56,12 +56,12 @@
   .slide .tag span { font-style:italic; color:var(--text-dim); }
   /* Instagram's frame is white; crop to the photo so the page stays dark */
   .slide .embed { height:430px; overflow:hidden; position:relative; background:var(--void); }
-  .slide .embed blockquote { margin:-62px 0 0 0 !important; width:100% !important; min-width:0 !important; border:0 !important; background:var(--void) !important; }
+  .slide .embed blockquote, .slide .embed iframe { width:100% !important; min-width:0 !important; max-width:none !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; margin:0 !important; transform:translateY(-60px); }
   .slide .embed::after { content:""; position:absolute; inset:auto 0 0 0; height:70px; background:linear-gradient(transparent, var(--oxblood)); pointer-events:none; }
   .slide .open { display:block; padding:10px 16px 14px; color:var(--text-dim); font-style:italic; text-decoration:none; }
   .slide .open:hover { color:var(--text); }
   .card-link { height:430px; display:flex; flex-direction:column; justify-content:flex-end; padding:26px; color:var(--text); text-decoration:none;
-    background:linear-gradient(180deg, rgba(14,2,4,.25), rgba(14,2,4,.95) 78%), var(--leopard); background-size:auto, 150px; }
+    background:linear-gradient(180deg, rgba(14,2,4,.55), rgba(14,2,4,.97) 75%), var(--leopard); background-size:auto, 150px; }
   .card-link .brand { font:400 3rem/1 var(--display); letter-spacing:.3em; }
   .card-link .coll { font:400 2rem/1.1 var(--script); color:var(--cherry-hi); margin:6px 0 18px; }
   .card-link .go { align-self:flex-start; background:var(--cherry); border:1px solid var(--cherry-hi); padding:9px 18px; border-radius:999px; font-weight:700; letter-spacing:.06em; }
