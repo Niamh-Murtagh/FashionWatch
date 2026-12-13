@@ -268,7 +268,7 @@ async function readGdelt(onProgress) {
     const wait = last + 5500 - Date.now(); if (wait > 0) await sleep(wait);
     last = Date.now(); onProgress(i + 1, QUERIES.length);
     try {
-      const r = await fetch("https://api.gdeltproject.org/api/v2/doc/doc?query=" + encodeURIComponent(q) + "&mode=timelinevol&format=json&timespan=12m");
+      const r = await fetch("https://api.gdeltproject.org/api/v2/doc/doc?query=" + encodeURIComponent(q) + "&mode=timelinevol&format=json&timespan=12m", { signal: AbortSignal.timeout(15000) });
       if (!r.ok) continue;
       const j = await r.json();
       const entry = { points: (j.timeline?.[0]?.data || []).map((p) => [p.date, p.value]), read_at: new Date().toISOString() };
