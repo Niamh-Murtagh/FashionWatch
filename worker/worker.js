@@ -226,13 +226,26 @@ function splitTier(tier, pool, spilled = 0) {
 }
 
 // ---------- live sources ----------
+// Cloudflare's free plan allows 50 outbound requests per question, and Cache API calls count towards that.
+// So single readings are cached in memory (free), and the whole set of live readings is stored in the
+// Cache API as ONE entry (2 requests) once every source has answered.
+const mem = new Map();
 async function cached(key, ttl, fn) {
-  const cache = typeof caches !== "undefined" ? caches.default : null;
-  const req = new Request("https://cache.aw27.internal/" + encodeURIComponent(key));
-  if (cache) { const hit = await cache.match(req); if (hit) return hit.json(); }
+  const hit = mem.get(key);
+  if (hit && hit.until > Date.now()) return hit.val;
   const val = await fn();
-  if (cache && val && !val.error) await cache.put(req, new Response(JSON.stringify(val), { headers: { "Cache-Control": `max-age=${ttl}` } }));
+  if (val && !val.error) mem.set(key, { val, until: Date.now() + ttl * 1000 });
   return val;
+}
+const bundleReq = (key) => new Request("https://cache.aw27.internal/live/" + encodeURIComponent(key));
+async function bundleGet(key) {
+  if (typeof caches === "undefined") return null;
+  const hit = await caches.default.match(bundleReq(key));
+  return hit ? hit.json() : null;
+}
+async function bundlePut(key, val) {
+  if (typeof caches === "undefined") return;
+  await caches.default.put(bundleReq(key), new Response(JSON.stringify(val), { headers: { "Cache-Control": `max-age=${CACHE_SECONDS}` } }));
 }
 
 async function fetchWiki(article) {
@@ -374,15 +387,24 @@ export async function buildResult(env, overrides = {}) {
   const rows = parseCSV(await sheetRes.text()).filter((r) => r.trend_id);
   const summary = await cached("summary", 3600, async () => (await fetch(env.SUMMARY_URL)).json());
 
-  const fx = await fetchFx();
-  const live = {};
-  // Wikipedia in parallel; GDELT queued (one every ~5.5 s, cached 15 minutes)
-  const wikis = await Promise.all(rows.map((r) => (r.wiki_article ? fetchWiki(r.wiki_article) : { ratio: null, error: "no wiki_article" })));
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i];
-    const needLive = num(overrides[r.trend_id]?.heat) == null && num(r.rehearsal_heat) == null;
-    live[r.trend_id] = { wiki: wikis[i], gdelt: needLive && r.news_query ? await fetchGdelt(r.news_query) : { ratio: null, error: needLive ? "no news_query" : "not needed (rehearsal)" } };
+  // which live readings this question needs (rows on a rehearsal heat need no GDELT reading)
+  const needs = rows.map((r) => ({ id: r.trend_id, wiki: r.wiki_article,
+    news: num(overrides[r.trend_id]?.heat) == null && num(r.rehearsal_heat) == null ? r.news_query : null }));
+  const bundleKey = JSON.stringify(rows.map((r) => [r.wiki_article, r.news_query]));
+  let bundle = await bundleGet(bundleKey);
+  if (!bundle) {
+    const fxNow = await fetchFx();
+    const wikis = await Promise.all(needs.map((n) => (n.wiki ? fetchWiki(n.wiki) : { ratio: null, error: "no wiki_article" })));
+    const gdelts = [];
+    for (const r of rows) gdelts.push(r.news_query ? await fetchGdelt(r.news_query) : { ratio: null, error: "no news_query" });
+    bundle = { fx: fxNow, wiki: wikis, gdelt: gdelts };
+    if (!fxNow.error && wikis.every((w) => !w.error) && gdelts.every((g) => !g.error)) await bundlePut(bundleKey, bundle);
   }
+  const fx = bundle.fx;
+  const live = {};
+  needs.forEach((n, i) => {
+    live[n.id] = { wiki: bundle.wiki[i], gdelt: n.news ? bundle.gdelt[i] : { ratio: null, error: "not needed (rehearsal)" } };
+  });
   const result = runPolicy(rows, summary, live, fx && !fx.error ? fx : null, overrides);
   return { result, meta: { sheet_read_at: sheetReadAt, sheet_source: "Google Sheet (published CSV), fictional values",
     summary_meta: { generated_on: summary.meta.generated_on, source: summary.meta.source, aw_window: summary.meta.aw_window, scope: summary.meta.scope },
