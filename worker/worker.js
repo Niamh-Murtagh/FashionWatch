@@ -271,27 +271,31 @@ async function gdeltSlot() {
   lastGdelt = Math.max(Date.now(), lastGdelt + 5500);
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
 }
+// If GDELT refuses (it often does from shared cloud addresses), remember the "no reading" for 5 minutes
+// so follow-up questions are not slowed down retrying it. Successful readings are kept for 15 minutes.
+const GDELT_FAIL_SECONDS = 5 * 60;
 async function fetchGdelt(query) {
   const url = `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(query)}&mode=timelinevol&format=json&timespan=12m`;
-  return cached("gdelt:" + query, CACHE_SECONDS, async () => {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      await gdeltSlot();
-      try {
-        const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(12000) });
-        if (res.status === 429) continue;
-        if (!res.ok) return { ratio: null, error: `HTTP ${res.status}`, source: url };
-        const data = await res.json();
-        const pts = data.timeline?.[0]?.data || [];
-        const today = isoDay(new Date()).replace(/-/g, "");
-        const full = pts.filter((p) => !p.date.startsWith(today)); // drop today's partial day
-        const r = seriesRatio(full.map((p) => p.value));
-        return { ...r, source: "GDELT DOC 2.0 news volume, query: " + query, url,
-          window: full.length ? `${full[0].date.slice(0, 8)} to ${full.at(-1).date.slice(0, 8)}` : null,
-          read_at: new Date().toISOString() };
-      } catch (e) { return { ratio: null, error: String(e), source: url }; }
-    }
-    return { ratio: null, error: "GDELT rate limit (HTTP 429)", source: url };
+  const failKey = "gdelt-fail:" + query, failed = mem.get(failKey);
+  if (failed && failed.until > Date.now()) return failed.val;
+  const val = await cached("gdelt:" + query, CACHE_SECONDS, async () => {
+    await gdeltSlot();
+    try {
+      const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(12000) });
+      if (res.status === 429) return { ratio: null, error: "GDELT rate limit (HTTP 429)", source: url, read_at: new Date().toISOString() };
+      if (!res.ok) return { ratio: null, error: `HTTP ${res.status}`, source: url, read_at: new Date().toISOString() };
+      const data = await res.json();
+      const pts = data.timeline?.[0]?.data || [];
+      const today = isoDay(new Date()).replace(/-/g, "");
+      const full = pts.filter((p) => !p.date.startsWith(today)); // drop today's partial day
+      const r = seriesRatio(full.map((p) => p.value));
+      return { ...r, source: "GDELT DOC 2.0 news volume, query: " + query, url,
+        window: full.length ? `${full[0].date.slice(0, 8)} to ${full.at(-1).date.slice(0, 8)}` : null,
+        read_at: new Date().toISOString() };
+    } catch (e) { return { ratio: null, error: String(e), source: url, read_at: new Date().toISOString() }; }
   });
+  if (val.error) mem.set(failKey, { val, until: Date.now() + GDELT_FAIL_SECONDS * 1000 });
+  return val;
 }
 
 async function fetchFx() {
