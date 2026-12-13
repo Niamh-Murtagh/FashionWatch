@@ -3,111 +3,194 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AW27 Trend Buying Tool</title>
+<title>FashionWatch · AW27 Trend Buying Tool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,800;1,600&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-  :root { --ink:#1f2328; --muted:#5b6470; --line:#e3e6ea; --bg:#fbfaf8; --card:#fff;
-          --back:#1d6b4f; --test:#a8650b; --pass:#8a2f3b; --accent:#2b3a67; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
-  header, main, footer { max-width:1100px; margin:0 auto; padding:0 16px; }
-  header { padding-top:28px; }
-  h1 { font-size:1.7rem; margin:0 0 4px; }
-  .sub { color:var(--muted); margin:0 0 12px; }
-  .warn { background:#fff6e5; border:1px solid #f0d9a8; border-radius:8px; padding:10px 14px; font-size:.95rem; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin:16px 0; }
-  .ask { display:flex; gap:8px; flex-wrap:wrap; }
-  .ask input { flex:1 1 320px; padding:10px 12px; font-size:1rem; border:1px solid #c9ced4; border-radius:8px; }
-  button { padding:9px 14px; font-size:.95rem; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
-  button.ghost { background:#fff; color:var(--accent); }
-  button:disabled { opacity:.5; cursor:wait; }
-  .quick { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
-  .whatif { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; font-size:.95rem; color:var(--muted); }
-  .whatif select, .whatif input { padding:6px 8px; border:1px solid #c9ced4; border-radius:6px; font-size:.95rem; }
-  .whatif input { width:90px; }
-  #status { color:var(--muted); margin-top:10px; min-height:1.5em; }
+  :root {
+    --oxblood:#3a0610; --cherry-dk:#5c0a1a; --cherry:#9b1b30; --cherry-hi:#d7263d;
+    --blush:#f7d9dc; --cream:#fff7f2; --ink:#1c0a0e; --night:#14070a; --night2:#220c12;
+    --caramel:#c98b4a; --muted:#7a5a60; --line:#ecd3d6;
+    --back:#d7263d; --test:#c98b4a; --pass:#6b6066;
+    /* original leopard rosette tile, drawn in CSS-friendly SVG */
+    --leopard:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' fill='%23c98b4a'/%3E%3Cg fill='none' stroke='%231c0a0e' stroke-width='5' stroke-linecap='round'%3E%3Cpath d='M14 18c6-8 18-7 22 1'/%3E%3Cpath d='M38 26c2 8-6 14-14 12'/%3E%3Cpath d='M70 10c8-4 17 2 16 10'/%3E%3Cpath d='M64 26c4 6 14 7 20 2'/%3E%3Cpath d='M98 44c7 2 10 11 5 17'/%3E%3Cpath d='M92 64c-7 2-13-4-12-11'/%3E%3Cpath d='M40 58c6-7 17-5 20 3'/%3E%3Cpath d='M60 70c-2 8-12 11-18 6'/%3E%3Cpath d='M12 80c3-8 13-10 19-4'/%3E%3Cpath d='M30 92c-5 6-15 5-18-2'/%3E%3Cpath d='M74 92c7-5 17-1 18 7'/%3E%3Cpath d='M88 108c-7 4-16 0-17-7'/%3E%3C/g%3E%3Cg fill='%231c0a0e'%3E%3Cellipse cx='25' cy='27' rx='5' ry='4' fill='%237a3f1d'/%3E%3Cellipse cx='75' cy='18' rx='5' ry='4' fill='%237a3f1d'/%3E%3Cellipse cx='92' cy='54' rx='4' ry='5' fill='%237a3f1d'/%3E%3Cellipse cx='50' cy='66' rx='5' ry='4' fill='%237a3f1d'/%3E%3Cellipse cx='21' cy='86' rx='4' ry='4' fill='%237a3f1d'/%3E%3Cellipse cx='81' cy='99' rx='5' ry='4' fill='%237a3f1d'/%3E%3Ccircle cx='52' cy='40' r='3.5'/%3E%3Ccircle cx='110' cy='22' r='3'/%3E%3Ccircle cx='8' cy='52' r='3'/%3E%3Ccircle cx='108' cy='86' r='3.5'/%3E%3Ccircle cx='50' cy='108' r='3'/%3E%3Ccircle cx='66' cy='48' r='2.5'/%3E%3C/g%3E%3C/svg%3E");
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.55 Inter, system-ui, sans-serif; color:var(--ink); background:var(--cream); }
+  a { color:var(--cherry); }
+  .wrap { max-width:1120px; margin:0 auto; padding:0 18px; }
+  .leopard-band { height:14px; background:var(--leopard); background-size:90px; }
+
+  /* hero */
+  .hero { background:radial-gradient(1200px 400px at 80% -10%, #8e1426 0%, transparent 60%), linear-gradient(160deg, var(--oxblood), var(--cherry-dk) 55%, #2a050c); color:var(--cream); padding:42px 0 34px; }
+  .kicker { font-size:.78rem; letter-spacing:.22em; text-transform:uppercase; color:var(--blush); opacity:.85; }
+  h1 { font-family:"Playfair Display", Georgia, serif; font-weight:800; font-size:clamp(2.4rem, 6vw, 4.2rem); line-height:1; margin:8px 0 10px; }
+  h1 em { color:var(--cherry-hi); font-style:italic; font-weight:600; }
+  .lede { max-width:640px; color:#f3dfe1; margin:0; }
+  .stamp { display:inline-block; margin-top:16px; padding:8px 14px; border:1px solid rgba(255,255,255,.25); border-radius:999px; font-size:.85rem; color:var(--blush); background:rgba(0,0,0,.18); }
+
+  h2 { font-family:"Playfair Display", Georgia, serif; font-size:1.7rem; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 14px; font-size:.95rem; }
+  section { padding:30px 0 6px; }
+
+  /* runway carousel */
+  .carousel { position:relative; }
+  .track { display:flex; gap:18px; overflow-x:auto; scroll-snap-type:x mandatory; padding:6px 2px 16px; scrollbar-width:thin; }
+  .slide { flex:0 0 340px; scroll-snap-align:start; background:#fff; border-radius:18px; border:1px solid var(--line); overflow:hidden; box-shadow:0 8px 24px rgba(92,10,26,.08); }
+  .slide .tag { display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:.8rem; letter-spacing:.12em; text-transform:uppercase; background:var(--ink); color:var(--blush); }
+  .slide .tag b { color:#fff; letter-spacing:.2em; }
+  .slide .embed { min-height:420px; display:flex; align-items:center; justify-content:center; }
+  .slide .embed blockquote { margin:0 !important; width:100% !important; min-width:0 !important; }
+  .card-link { height:100%; min-height:420px; display:flex; flex-direction:column; justify-content:flex-end; padding:24px; color:#fff; text-decoration:none;
+    background:linear-gradient(180deg, rgba(20,7,10,.15), rgba(20,7,10,.92)), var(--leopard); background-size:auto, 120px; }
+  .card-link .brand { font-family:"Playfair Display", serif; font-size:2.6rem; letter-spacing:.18em; }
+  .card-link .coll { margin:4px 0 16px; color:var(--blush); }
+  .card-link .go { align-self:flex-start; background:var(--cherry-hi); padding:9px 16px; border-radius:999px; font-weight:700; font-size:.9rem; }
+  .nav { position:absolute; top:44%; width:40px; height:40px; border-radius:50%; border:0; background:var(--cherry); color:#fff; font-size:1.2rem; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,.2); }
+  .nav.prev { left:-12px; } .nav.next { right:-12px; }
+  .credit { font-size:.78rem; color:var(--muted); }
+
+  /* dark question box */
+  .askbox { background:linear-gradient(180deg, var(--night2), var(--night)); color:#f6e9ea; border-radius:22px; padding:22px; position:relative; overflow:hidden; box-shadow:0 14px 40px rgba(28,10,14,.35); }
+  .askbox::before { content:""; position:absolute; inset:0 0 auto 0; height:6px; background:var(--leopard); background-size:60px; }
+  .askbox h2 { color:#fff; }
+  .askbox .sub { color:#cdb3b7; }
+  .ask { display:flex; gap:10px; flex-wrap:wrap; }
+  .ask input { flex:1 1 320px; padding:14px 16px; font-size:1rem; color:#fff; background:#0d0407; border:1px solid #4a1a24; border-radius:14px; outline:none; }
+  .ask input:focus { border-color:var(--cherry-hi); box-shadow:0 0 0 3px rgba(215,38,61,.25); }
+  .ask input::placeholder { color:#8f6f75; }
+  .btn { padding:12px 20px; font-size:.95rem; font-weight:700; border-radius:14px; border:0; background:var(--cherry-hi); color:#fff; cursor:pointer; }
+  .btn:hover { background:#ee3550; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .chip { padding:8px 13px; font-size:.86rem; border-radius:999px; border:1px solid #5a2330; background:#1d0a0f; color:#f3d5d9; cursor:pointer; }
+  .chip:hover { border-color:var(--cherry-hi); color:#fff; }
+  button:disabled { opacity:.45; cursor:wait; }
+  .whatif { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:14px; font-size:.9rem; color:#cdb3b7; }
+  .whatif select, .whatif input { padding:7px 9px; border-radius:10px; border:1px solid #4a1a24; background:#0d0407; color:#fff; font-size:.9rem; }
+  .whatif input { width:100px; }
+  #status { margin-top:12px; min-height:1.4em; color:var(--blush); font-size:.92rem; }
+  .ai-line { margin-top:14px; font-size:.82rem; color:#b99aa0; }
+
+  /* answer + table */
+  .card { background:#fff; border:1px solid var(--line); border-radius:18px; padding:20px; margin-top:18px; }
   #explain { white-space:pre-wrap; }
-  .who { font-size:.8rem; color:var(--muted); margin-top:8px; }
-  .pills { display:flex; flex-wrap:wrap; gap:10px; margin:6px 0 0; }
-  .pill { background:#f2f4f7; border-radius:999px; padding:4px 12px; font-size:.9rem; }
+  .who { font-size:.8rem; color:var(--muted); margin-top:10px; }
+  .pills { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 12px; }
+  .pill { background:var(--blush); color:var(--cherry-dk); border-radius:999px; padding:5px 12px; font-size:.85rem; }
   table { width:100%; border-collapse:collapse; font-size:.92rem; }
-  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { font-size:.8rem; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); }
+  th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:.74rem; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); }
   td.num { text-align:right; white-space:nowrap; }
-  .lvl { font-weight:700; padding:2px 8px; border-radius:6px; color:#fff; display:inline-block; }
+  .lvl { font-weight:800; letter-spacing:.08em; padding:3px 10px; border-radius:999px; color:#fff; display:inline-block; font-size:.8rem; }
   .BACK { background:var(--back); } .TEST { background:var(--test); } .PASS { background:var(--pass); }
-  .flag { display:inline-block; font-size:.75rem; border:1px solid #c9ced4; border-radius:4px; padding:0 5px; margin:1px 2px 1px 0; }
-  .flag.reh { border-color:#7b4bc4; color:#7b4bc4; font-weight:700; }
+  .flag { display:inline-block; font-size:.72rem; border:1px solid var(--line); border-radius:6px; padding:0 6px; margin:1px 3px 1px 0; color:var(--muted); }
+  .flag.reh { border-color:var(--cherry-hi); color:var(--cherry-hi); font-weight:700; }
   .small { font-size:.8rem; color:var(--muted); }
-  details summary { cursor:pointer; color:var(--accent); font-size:.85rem; }
+  details summary { cursor:pointer; color:var(--cherry); font-size:.85rem; }
   details ol { margin:6px 0; padding-left:18px; font-size:.85rem; }
   .tablewrap { overflow-x:auto; }
-  footer { font-size:.85rem; color:var(--muted); padding-bottom:40px; }
-  footer li { margin-bottom:4px; }
-  @media (max-width:700px) { th.hide-sm, td.hide-sm { display:none; } }
+
+  footer { margin-top:36px; background:var(--ink); color:#cdb3b7; font-size:.85rem; padding:26px 0 40px; }
+  footer h3 { color:#fff; font-family:"Playfair Display", serif; font-size:1.1rem; }
+  footer a { color:var(--blush); }
+  footer li { margin-bottom:5px; }
+  @media (max-width:700px) { th.hide-sm, td.hide-sm { display:none; } .slide { flex-basis:85%; } .nav { display:none; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>AW27 Trend Buying Tool</h1>
-  <p class="sub">Womenswear own-brand range, typical mid-market department store (fictional). For each of 8 AW26 luxury trends the tool recommends BACK, TEST or PASS and splits a fixed EUR 250,000 budget.</p>
-  <p class="warn"><strong>The tool recommends; a person decides.</strong> AI can make mistakes; a person makes the final decision. Sign-off: Buying Director at AW27 range planning, 12 February 2027 (fictional date).</p>
+<header class="hero">
+  <div class="wrap">
+    <div class="kicker">AW27 Womenswear · Trend Buying Tool</div>
+    <h1>Fashion<em>Watch</em></h1>
+    <p class="lede">Eight AW26 luxury trends. One EUR 250,000 own-brand budget. Live interest, real H&amp;M sales history and the exchange rate decide what we BACK, TEST or PASS for a mid-market department store (fictional).</p>
+    <span class="stamp">The tool recommends; a person decides. AI can make mistakes; a person makes the final decision.</span>
+  </div>
 </header>
+<div class="leopard-band" aria-hidden="true"></div>
 
-<main>
-  <section class="card">
-    <form class="ask" id="askForm">
-      <input id="q" maxlength="500" placeholder="Ask about the AW27 trends, for example: What should we do today?" aria-label="Your question">
-      <button id="go" type="submit">Ask</button>
-    </form>
-    <div class="quick">
-      <button class="ghost" data-q="What should we do today? Give every trend's level, the reason, and the budget split.">1. What should we do today?</button>
-      <button class="ghost" data-q="Why is Chocolate brown at that level?">2. Why is a row at its level?</button>
-      <button class="ghost" data-whatif="1">3. What-if (rehearsal value below)</button>
-      <button class="ghost" data-q="From the H&amp;M data, which colours lean most to autumn/winter?">4a. Which colours lean to autumn/winter?</button>
-      <button class="ghost" data-q="From the H&amp;M data, do under-25 customers buy different colours in autumn/winter from all customers?">4b. Do under-25s differ?</button>
-      <button class="ghost" data-q="How much should we spend on menswear footwear this autumn?">5. Out-of-scope question</button>
+<main class="wrap">
+  <section>
+    <h2>On the runway now</h2>
+    <p class="sub">Latest pre-fall shows, straight from the houses' official channels.</p>
+    <div class="carousel">
+      <button class="nav prev" type="button" aria-label="Previous">&#8249;</button>
+      <div class="track" id="track">
+        <div class="slide"><div class="tag"><b>DIOR</b><span>Fall 2027 show</span></div>
+          <div class="embed"><blockquote class="instagram-media" data-instgrm-permalink="https://www.instagram.com/p/DgxF_bpiPXW/" data-instgrm-version="14"><a href="https://www.instagram.com/p/DgxF_bpiPXW/">View Dior Fall 2027 on Instagram</a></blockquote></div></div>
+        <div class="slide"><div class="tag"><b>CHANEL</b><span>Pre-collection</span></div>
+          <a class="card-link" href="https://www.chanel.com/ie/fashion/collection/fall-winter-pre-collection-2026/" target="_blank" rel="noopener">
+            <span class="brand">CHANEL</span><span class="coll">Fall-Winter Pre-Collection</span><span class="go">See the looks on chanel.com &#8599;</span></a></div>
+        <div class="slide"><div class="tag"><b>DIOR</b><span>Fall 2027 show</span></div>
+          <div class="embed"><blockquote class="instagram-media" data-instgrm-permalink="https://www.instagram.com/p/DgwWmkwuwkE/" data-instgrm-version="14"><a href="https://www.instagram.com/p/DgwWmkwuwkE/">View Dior Fall 2027 on Instagram</a></blockquote></div></div>
+      </div>
+      <button class="nav next" type="button" aria-label="Next">&#8250;</button>
     </div>
-    <div class="whatif">
-      What-if: set
-      <select id="wiTrend"></select>
-      heat to <input id="wiHeat" type="number" step="0.05" min="0" max="5" value="1.5">
-      and/or budget cap EUR <input id="wiBudget" type="number" step="1000" min="0" placeholder="(blank)">
-    </div>
-    <div id="status"></div>
+    <p class="credit">Images are official posts embedded from @dior on Instagram; the Chanel card links to chanel.com. All rights stay with the houses.</p>
   </section>
 
-  <section class="card" id="answerCard" hidden>
-    <h2 style="margin-top:0;font-size:1.2rem">Answer</h2>
-    <div id="explain"></div>
-    <div class="who" id="who"></div>
-  </section>
-
-  <section class="card" id="tableCard" hidden>
-    <h2 style="margin-top:0;font-size:1.2rem">Decision table</h2>
-    <div class="pills" id="pills"></div>
-    <div class="tablewrap">
-    <table>
-      <thead><tr>
-        <th>Trend</th><th>Level</th><th>Baseline (H&amp;M AW18/19)</th><th>Heat (live)</th>
-        <th class="num">Budget EUR</th><th class="num hide-sm">Units</th><th>Flags</th>
-      </tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
+  <section>
+    <div class="askbox" id="askzone">
+      <h2>Ask the edit</h2>
+      <p class="sub">Type a question or tap one below. Numbers come from code; the AI only explains them.</p>
+      <form class="ask" id="askForm">
+        <input id="q" maxlength="500" placeholder="What should we do today?" aria-label="Your question">
+        <button class="btn" id="go" type="submit">Ask</button>
+      </form>
+      <div class="chips quick">
+        <button class="chip" type="button" data-q="What should we do today? Give every trend's level, the reason, and the budget split.">What should we do today?</button>
+        <button class="chip" type="button" data-q="Why is Chocolate brown at that level?">Why is Chocolate brown there?</button>
+        <button class="chip" type="button" data-whatif="1">Run the what-if below</button>
+        <button class="chip" type="button" data-q="From the H&amp;M data, which colours lean most to autumn/winter?">Which colours lean to AW?</button>
+        <button class="chip" type="button" data-q="From the H&amp;M data, do under-25 customers buy different colours in autumn/winter from all customers?">Do under-25s differ?</button>
+        <button class="chip" type="button" data-q="How much should we spend on menswear footwear this autumn?">An out-of-scope question</button>
+      </div>
+      <div class="whatif">
+        What-if: set
+        <select id="wiTrend"></select>
+        heat to <input id="wiHeat" type="number" step="0.05" min="0" max="5" value="1.5">
+        and/or budget cap EUR <input id="wiBudget" type="number" step="1000" min="0" placeholder="(blank)">
+      </div>
+      <div id="status"></div>
+      <div class="ai-line">Sign-off: Buying Director at AW27 range planning, 12 February 2027 (fictional date).</div>
     </div>
-    <p class="small" id="tableNote"></p>
+
+    <div class="card" id="answerCard" hidden>
+      <h2>The answer</h2>
+      <div id="explain"></div>
+      <div class="who" id="who"></div>
+    </div>
+
+    <div class="card" id="tableCard" hidden>
+      <h2>The decision table</h2>
+      <div class="pills" id="pills"></div>
+      <div class="tablewrap">
+      <table>
+        <thead><tr>
+          <th>Trend</th><th>Level</th><th>Baseline (H&amp;M AW18/19)</th><th>Heat (live)</th>
+          <th class="num">Budget EUR</th><th class="num hide-sm">Units</th><th>Flags</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      </div>
+      <p class="small" id="tableNote"></p>
+    </div>
   </section>
 </main>
 
 <footer>
-  <h3 style="font-size:1rem">Sources and notes</h3>
+  <div class="wrap">
+  <h3>Sources and notes</h3>
   <ul id="sources">
     <li><strong>Sheet values are fictional.</strong> Trend list, unit costs and budget caps come from a Google Sheet read live at every question.</li>
     <li>Baselines: H&amp;M Personalized Fashion Recommendations dataset (Kaggle), womenswear, AW18 and AW19; licensed for non-commercial and academic use only. Stored summary generated <span id="sumDate">(shown after the first question)</span>.</li>
     <li>Live interest: Wikipedia daily pageviews (Wikimedia REST API) and GDELT DOC 2.0 news volume. Exchange rate: Frankfurter, using European Central Bank reference rates.</li>
     <li>All levels and numbers are computed by code from the published Decision Policy. The AI only explains them and never changes them.</li>
+    <li>Runway content: official Dior Instagram posts (embedded) and a link to chanel.com.</li>
     <li>AI can make mistakes; a person makes the final decision.</li>
   </ul>
   <p id="readTimes"></p>
+  </div>
 </footer>
 
 <script>
@@ -127,8 +210,8 @@ TRENDS.forEach(([id, name]) => $("wiTrend").insertAdjacentHTML("beforeend", `<op
 async function ask(question, whatIf) {
   question = question.trim();
   if (!question) { $("status").textContent = "Please type a question."; return; }
-  document.querySelectorAll("button").forEach((b) => b.disabled = true);
-  $("status").textContent = "Reading the Sheet and live sources. The first question can take up to a minute because the news source only allows one request every 5 seconds.";
+  document.querySelectorAll("#askzone button").forEach((b) => b.disabled = true);
+  $("status").textContent = "Reading the Sheet and live sources. The first question can take up to 2 minutes while the live sources load; after that it is quick.";
   try {
     const res = await fetch(WORKER_URL.replace(/\/$/, "") + "/ask", { method:"POST", headers:{ "content-type":"application/json" },
       body: JSON.stringify({ question, what_if: whatIf || {} }) });
@@ -139,7 +222,7 @@ async function ask(question, whatIf) {
   } catch (e) {
     $("status").textContent = "Sorry, something went wrong: " + e.message + (WORKER_URL.includes("REPLACE") ? " (the Worker address has not been set in index.html yet)" : "");
   } finally {
-    document.querySelectorAll("button").forEach((b) => b.disabled = false);
+    document.querySelectorAll("#askzone button").forEach((b) => b.disabled = false);
   }
 }
 
@@ -194,6 +277,11 @@ document.querySelectorAll(".quick button").forEach((b) => b.addEventListener("cl
     $("q").value = q; ask(q, { [id]: wi });
   } else { $("q").value = b.dataset.q; ask(b.dataset.q); }
 }));
+
+// runway carousel arrows
+document.querySelector(".nav.prev").addEventListener("click", () => $("track").scrollBy({ left: -360, behavior: "smooth" }));
+document.querySelector(".nav.next").addEventListener("click", () => $("track").scrollBy({ left: 360, behavior: "smooth" }));
 </script>
+<script async src="https://www.instagram.com/embed.js"></script>
 </body>
 </html>
