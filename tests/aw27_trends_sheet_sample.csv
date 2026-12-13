@@ -1,0 +1,9 @@
+trend_id,trend_name,colour_group,pattern_group,wiki_article,news_query,unit_cost_usd,budget_cap_eur,notes,rehearsal_heat,rehearsal_budget
+t01,Midnight navy,Dark Blue,any,Navy blue,midnight navy fashion,7.50,40000,Source: Who What Wear AW26 colour trends,,
+t02,Deep red,Dark Red,any,Burgundy (color),burgundy oxblood red fashion,7.00,45000,Source: FashionUnited FW26 colour overview,,
+t03,Army green,Greenish Khaki,any,Khaki,army green khaki fashion,8.00,30000,Source: FashionUnited LFW FW26 colour trends,,
+t04,Creamy winter white,Off White,any,Off-white,winter white cream fashion,6.50,25000,Source: FashionUnited LFW FW26 colour trends,,
+t05,Chocolate brown,Yellowish Brown,any,Brown,chocolate brown fashion,7.00,35000,Source: FashionUnited FW26 colour overview and WGSN Coloro,,
+t06,Checks,any,Check,Check (pattern),check plaid pattern fashion,9.00,35000,Source: FashionUnited AW26 key trends,,
+t07,Zebra print,any,All over pattern,Animal print,zebra print animal print fashion,8.50,30000,Source: Harrods AW26 trends (wild animal print),,
+t08,Fair Isle knits,any,Jacquard,Fair Isle (knitting),fair isle knitwear fashion,12.00,30000,Source: Marie Claire fall 2026 trends,,

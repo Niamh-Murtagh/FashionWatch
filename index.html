@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en-IE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AW27 Trend Buying Tool</title>
+<style>
+  :root { --ink:#1f2328; --muted:#5b6470; --line:#e3e6ea; --bg:#fbfaf8; --card:#fff;
+          --back:#1d6b4f; --test:#a8650b; --pass:#8a2f3b; --accent:#2b3a67; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  header, main, footer { max-width:1100px; margin:0 auto; padding:0 16px; }
+  header { padding-top:28px; }
+  h1 { font-size:1.7rem; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 12px; }
+  .warn { background:#fff6e5; border:1px solid #f0d9a8; border-radius:8px; padding:10px 14px; font-size:.95rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin:16px 0; }
+  .ask { display:flex; gap:8px; flex-wrap:wrap; }
+  .ask input { flex:1 1 320px; padding:10px 12px; font-size:1rem; border:1px solid #c9ced4; border-radius:8px; }
+  button { padding:9px 14px; font-size:.95rem; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.5; cursor:wait; }
+  .quick { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .whatif { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; font-size:.95rem; color:var(--muted); }
+  .whatif select, .whatif input { padding:6px 8px; border:1px solid #c9ced4; border-radius:6px; font-size:.95rem; }
+  .whatif input { width:90px; }
+  #status { color:var(--muted); margin-top:10px; min-height:1.5em; }
+  #explain { white-space:pre-wrap; }
+  .who { font-size:.8rem; color:var(--muted); margin-top:8px; }
+  .pills { display:flex; flex-wrap:wrap; gap:10px; margin:6px 0 0; }
+  .pill { background:#f2f4f7; border-radius:999px; padding:4px 12px; font-size:.9rem; }
+  table { width:100%; border-collapse:collapse; font-size:.92rem; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:.8rem; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); }
+  td.num { text-align:right; white-space:nowrap; }
+  .lvl { font-weight:700; padding:2px 8px; border-radius:6px; color:#fff; display:inline-block; }
+  .BACK { background:var(--back); } .TEST { background:var(--test); } .PASS { background:var(--pass); }
+  .flag { display:inline-block; font-size:.75rem; border:1px solid #c9ced4; border-radius:4px; padding:0 5px; margin:1px 2px 1px 0; }
+  .flag.reh { border-color:#7b4bc4; color:#7b4bc4; font-weight:700; }
+  .small { font-size:.8rem; color:var(--muted); }
+  details summary { cursor:pointer; color:var(--accent); font-size:.85rem; }
+  details ol { margin:6px 0; padding-left:18px; font-size:.85rem; }
+  .tablewrap { overflow-x:auto; }
+  footer { font-size:.85rem; color:var(--muted); padding-bottom:40px; }
+  footer li { margin-bottom:4px; }
+  @media (max-width:700px) { th.hide-sm, td.hide-sm { display:none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>AW27 Trend Buying Tool</h1>
+  <p class="sub">Womenswear own-brand range, typical mid-market department store (fictional). For each of 8 AW26 luxury trends the tool recommends BACK, TEST or PASS and splits a fixed EUR 250,000 budget.</p>
+  <p class="warn"><strong>The tool recommends; a person decides.</strong> AI can make mistakes; a person makes the final decision. Sign-off: Buying Director at AW27 range planning, 12 February 2027 (fictional date).</p>
+</header>
+
+<main>
+  <section class="card">
+    <form class="ask" id="askForm">
+      <input id="q" maxlength="500" placeholder="Ask about the AW27 trends, for example: What should we do today?" aria-label="Your question">
+      <button id="go" type="submit">Ask</button>
+    </form>
+    <div class="quick">
+      <button class="ghost" data-q="What should we do today? Give every trend's level, the reason, and the budget split.">1. What should we do today?</button>
+      <button class="ghost" data-q="Why is Chocolate brown at that level?">2. Why is a row at its level?</button>
+      <button class="ghost" data-whatif="1">3. What-if (rehearsal value below)</button>
+      <button class="ghost" data-q="From the H&amp;M data, which colours lean most to autumn/winter?">4a. Which colours lean to autumn/winter?</button>
+      <button class="ghost" data-q="From the H&amp;M data, do under-25 customers buy different colours in autumn/winter from all customers?">4b. Do under-25s differ?</button>
+      <button class="ghost" data-q="How much should we spend on menswear footwear this autumn?">5. Out-of-scope question</button>
+    </div>
+    <div class="whatif">
+      What-if: set
+      <select id="wiTrend"></select>
+      heat to <input id="wiHeat" type="number" step="0.05" min="0" max="5" value="1.5">
+      and/or budget cap EUR <input id="wiBudget" type="number" step="1000" min="0" placeholder="(blank)">
+    </div>
+    <div id="status"></div>
+  </section>
+
+  <section class="card" id="answerCard" hidden>
+    <h2 style="margin-top:0;font-size:1.2rem">Answer</h2>
+    <div id="explain"></div>
+    <div class="who" id="who"></div>
+  </section>
+
+  <section class="card" id="tableCard" hidden>
+    <h2 style="margin-top:0;font-size:1.2rem">Decision table</h2>
+    <div class="pills" id="pills"></div>
+    <div class="tablewrap">
+    <table>
+      <thead><tr>
+        <th>Trend</th><th>Level</th><th>Baseline (H&amp;M AW18/19)</th><th>Heat (live)</th>
+        <th class="num">Budget EUR</th><th class="num hide-sm">Units</th><th>Flags</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    </div>
+    <p class="small" id="tableNote"></p>
+  </section>
+</main>
+
+<footer>
+  <h3 style="font-size:1rem">Sources and notes</h3>
+  <ul id="sources">
+    <li><strong>Sheet values are fictional.</strong> Trend list, unit costs and budget caps come from a Google Sheet read live at every question.</li>
+    <li>Baselines: H&amp;M Personalized Fashion Recommendations dataset (Kaggle), womenswear, AW18 and AW19; licensed for non-commercial and academic use only. Stored summary generated <span id="sumDate">(shown after the first question)</span>.</li>
+    <li>Live interest: Wikipedia daily pageviews (Wikimedia REST API) and GDELT DOC 2.0 news volume. Exchange rate: Frankfurter, using European Central Bank reference rates.</li>
+    <li>All levels and numbers are computed by code from the published Decision Policy. The AI only explains them and never changes them.</li>
+    <li>AI can make mistakes; a person makes the final decision.</li>
+  </ul>
+  <p id="readTimes"></p>
+</footer>
+
+<script>
+// The Worker URL is public; the AI key is NOT here (it is a Worker secret).
+const WORKER_URL = "https://REPLACE-WITH-YOUR-WORKER.workers.dev";
+
+const TRENDS = [["t01","Midnight navy"],["t02","Deep red"],["t03","Army green"],["t04","Creamy winter white"],
+                ["t05","Chocolate brown"],["t06","Checks"],["t07","Zebra print"],["t08","Fair Isle knits"]];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+const eur = (n) => n == null ? "" : "EUR " + Math.round(n).toLocaleString("en-IE");
+const f2 = (n) => n == null ? "no reading" : Number(n).toFixed(2);
+const when = (iso) => iso ? new Date(iso).toLocaleString("en-IE", { dateStyle:"medium", timeStyle:"short" }) : "";
+
+TRENDS.forEach(([id, name]) => $("wiTrend").insertAdjacentHTML("beforeend", `<option value="${id}">${esc(name)}</option>`));
+
+async function ask(question, whatIf) {
+  question = question.trim();
+  if (!question) { $("status").textContent = "Please type a question."; return; }
+  document.querySelectorAll("button").forEach((b) => b.disabled = true);
+  $("status").textContent = "Reading the Sheet and live sources. The first question can take up to a minute because the news source only allows one request every 5 seconds.";
+  try {
+    const res = await fetch(WORKER_URL.replace(/\/$/, "") + "/ask", { method:"POST", headers:{ "content-type":"application/json" },
+      body: JSON.stringify({ question, what_if: whatIf || {} }) });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+    render(data);
+    $("status").textContent = "";
+  } catch (e) {
+    $("status").textContent = "Sorry, something went wrong: " + e.message + (WORKER_URL.includes("REPLACE") ? " (the Worker address has not been set in index.html yet)" : "");
+  } finally {
+    document.querySelectorAll("button").forEach((b) => b.disabled = false);
+  }
+}
+
+function render(d) {
+  $("answerCard").hidden = false;
+  const ex = d.explanation || {};
+  $("explain").textContent = ex.text || ex.note || "";
+  $("who").textContent = ex.by ? `Answered by ${ex.by}.` : ex.provider ? `Explanation written by AI (${ex.provider}, ${ex.model}) from the computed table only.` : "";
+  if (!d.table) { $("tableCard").hidden = true; return; }
+
+  $("tableCard").hidden = false;
+  const fx = d.fx;
+  const pills = [];
+  if (fx) pills.push(`EUR/USD ${fx.latest.toFixed(4)} on ${fx.latest_date} (90-day average ${fx.avg90.toFixed(4)}, ${(fx.drop_vs_avg90*100).toFixed(1)}% ${fx.drop_vs_avg90 >= 0 ? "below" : "above"}${fx.weak ? ", weak-euro rule ON" : ""}). Source: Frankfurter/ECB`);
+  else pills.push("No exchange-rate reading: weak-euro rule not applied, units not shown");
+  const spent = d.table.reduce((a, r) => a + r.spend_eur, 0);
+  pills.push(`Allocated ${eur(spent)} of EUR 250,000` + (d.unspent_eur ? `, ${eur(d.unspent_eur)} unallocated (caps reached)` : ""));
+  $("pills").innerHTML = pills.map((p) => `<span class="pill">${esc(p)}</span>`).join("");
+
+  const order = { BACK:0, TEST:1, PASS:2 };
+  const rows = [...d.table].sort((a, b) => (order[a.level] - order[b.level]) || ((a.rank_in_tier ?? 99) - (b.rank_in_tier ?? 99)));
+  $("rows").innerHTML = rows.map((r) => {
+    const b = r.baseline;
+    const base = b ? `${b.tier}<br><span class="small">AW share ${(b.aw_share*100).toFixed(2)}%, AW index ${b.aw_index.toFixed(2)}, under-25 ${b.u25_vs_all.toFixed(2)}</span>` : "no baseline";
+    const heat = r.heat_source === "rehearsal value" ? `${f2(r.heat)} (${r.heat_band})<br><span class="small">rehearsal value</span>`
+      : `${f2(r.heat)}${r.heat_band ? " (" + r.heat_band + ")" : ""}<br><span class="small">Wikipedia ${f2(r.wiki?.ratio)}, GDELT ${f2(r.gdelt?.ratio)}</span>`;
+    const flags = r.flags.map((f) => `<span class="flag${f.startsWith("REHEARSAL") ? " reh" : ""}">${esc(f)}</span>`).join("");
+    const src = [r.wiki?.source && `${r.wiki.source}${r.wiki.window ? ", " + r.wiki.window : ""}${r.wiki.read_at ? ", read " + when(r.wiki.read_at) : ""}${r.wiki.error ? " (failed: " + r.wiki.error + ")" : ""}`,
+                 r.gdelt?.source && `${r.gdelt.source}${r.gdelt.window ? ", " + r.gdelt.window : ""}${r.gdelt.read_at ? ", read " + when(r.gdelt.read_at) : ""}${r.gdelt.error ? " (failed: " + r.gdelt.error + ")" : ""}`,
+                 `Baseline: H&M summary (${d.meta.summary_meta.generated_on}), ${b ? b.level + " " + (b.level === "pattern" ? b.pattern : b.colour) : "no match"}`,
+                 `Unit cost USD ${r.unit_cost_usd}, budget cap ${eur(r.budget_cap_eur)} (${r.budget_cap_source}), Sheet read ${when(d.meta.sheet_read_at)}`].filter(Boolean);
+    return `<tr>
+      <td><strong>${esc(r.trend_name)}</strong><br><span class="small">${esc(r.colour_group)} / ${esc(r.pattern_group)}</span>
+        <details><summary>working</summary><ol>${r.working.map((w) => `<li>${esc(w)}</li>`).join("")}</ol>
+        <div class="small">${src.map(esc).join("<br>")}</div></details></td>
+      <td><span class="lvl ${r.level}">${r.level}</span></td>
+      <td>${base}</td><td>${heat}</td>
+      <td class="num">${eur(r.spend_eur)}</td><td class="num hide-sm">${r.units == null ? "" : r.units.toLocaleString("en-IE")}</td>
+      <td>${flags}</td></tr>`;
+  }).join("");
+  $("tableNote").textContent = `Computed ${when(d.generated_at)}. Units = spend divided by (unit cost in USD divided by EUR/USD rate). Live readings are cached for up to 15 minutes.`;
+  $("sumDate").textContent = d.meta.summary_meta.generated_on;
+  $("readTimes").textContent = `Latest readings: Sheet ${when(d.meta.sheet_read_at)}` + (fx ? `; exchange rate read ${when(fx.read_at)} (ECB date ${fx.latest_date})` : "") + ".";
+}
+
+$("askForm").addEventListener("submit", (e) => { e.preventDefault(); ask($("q").value); });
+document.querySelectorAll(".quick button").forEach((b) => b.addEventListener("click", () => {
+  if (b.dataset.whatif) {
+    const id = $("wiTrend").value, name = $("wiTrend").selectedOptions[0].textContent;
+    const wi = {}; if ($("wiHeat").value !== "") wi.heat = Number($("wiHeat").value); if ($("wiBudget").value !== "") wi.budget = Number($("wiBudget").value);
+    const q = `What if ${name}'s heat were ${wi.heat ?? "unchanged"}${wi.budget != null ? " and its budget cap EUR " + wi.budget : ""}? What changes?`;
+    $("q").value = q; ask(q, { [id]: wi });
+  } else { $("q").value = b.dataset.q; ask(b.dataset.q); }
+}));
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+# AW27 Trend Buying Tool
+
+NCI MSc, module 9BDAIB, Final Project: DataStory Case Study.
+
+A live decision tool for a fictional mid-market department store. For each of 8 AW26 luxury trends it recommends BACK, TEST or PASS for an affordable AW27 womenswear own-brand range and splits a fixed EUR 250,000 budget. Code computes every level and number; the AI only explains them. AI can make mistakes; a person makes the final decision.
+
+## What is in this folder
+
+| File | What it does |
+|---|---|
+| `index.html` | The public page (GitHub Pages). Question box, five example questions, what-if controls, decision table with "working" for each row, sources footer. No key in it. |
+| `hm_summary.json` | Stored H&M summary (womenswear, AW18 and AW19). Built once from the Kaggle data in the notebook; the page never rebuilds it. |
+| `worker/worker.js` | Cloudflare Worker. `POST /ask` reads the Google Sheet and the summary, fetches Wikipedia, GDELT and Frankfurter, runs the Decision Policy, then asks the AI to explain the computed table. No secrets in the file. |
+| `worker/wrangler.toml` | Worker settings (plain values only). |
+| `tests/policy.test.mjs` | Checks the Policy against the brief's fixtures. Run `node tests/policy.test.mjs`. |
+| `tests/aw27_trends_sheet_sample.csv` | Copy of the starter Sheet, used only by the tests. |
+
+## Setup
+
+1. **Google Sheet.** Import `aw27_trends_sheet.csv` into a Google Sheet and set Share > General access to "Anyone with the link, Viewer". The Worker reads `https://docs.google.com/spreadsheets/d/<sheet id>/export?format=csv`, which reflects edits straight away (the "Publish to web" CSV can lag by about 5 minutes).
+2. **GitHub Pages.** Push this folder to a public repo, then Settings > Pages > Deploy from branch `main`, folder `/`. The summary is then at `https://<user>.github.io/<repo>/hm_summary.json`.
+3. **Worker.** In Cloudflare: Workers > Create > paste `worker/worker.js` (or `cd worker && npx wrangler deploy`). Add variables `SHEET_CSV_URL`, `SUMMARY_URL`, `ALLOWED_ORIGIN`, `AI_PROVIDER` (anthropic, openai or gemini), `AI_MODEL`.
+4. **Where the key goes.** Only as a Worker secret named `AI_API_KEY` (dashboard: Settings > Variables > Add > Encrypt, or `npx wrangler secret put AI_API_KEY`). Never in a file.
+5. **Point the page at the Worker.** Set `WORKER_URL` near the top of the script in `index.html`.
+6. Test `https://<worker>/health`, then ask "What should we do today?" on the page.
+
+## Rehearsal and what-if
+
+Type a number in the Sheet's `rehearsal_heat` or `rehearsal_budget` column for a row, ask again, and that row is recomputed and labelled REHEARSAL. Clear the cells to go back to live. The page's what-if controls do the same thing for one question without touching the Sheet.
+
+## Live sources
+
+- Wikipedia daily pageviews, Wikimedia REST API, last 365 days (sent with a descriptive User-Agent).
+- GDELT DOC 2.0 `timelinevol`, `timespan=12m` (tested 13 Dec 2026: returns daily values back to 19 Dec 2025, so about 12 months). GDELT asks for one request every 5 seconds, so the Worker queues calls and caches for 15 minutes. The first question after a quiet spell takes about 45 seconds.
+- Frankfurter (ECB reference rates): latest EUR/USD and the 90-day average.
+
+## Safety check before submitting
+
+Search the repo for a key: `git grep -n -i -E "sk-|api[_-]?key|AIza"`. Only the variable name `AI_API_KEY` should appear.
+
+## Licences
+
+H&M Personalized Fashion Recommendations (Kaggle): non-commercial and academic use. Wikipedia pageviews: Wikimedia Foundation. GDELT: free and open. Frankfurter: ECB reference rates. All Sheet values are fictional.

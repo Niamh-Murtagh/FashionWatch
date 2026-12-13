@@ -1,0 +1,12 @@
+# Cloudflare Worker settings (no secrets here).
+# The AI key is added separately with: npx wrangler secret put AI_API_KEY
+name = "aw27-trend-tool"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/1qpiJrPueO9Vfwt_iyML_7LSR-fcJFezCyqBPBE4TW68/export?format=csv"
+SUMMARY_URL = "https://niamh-murtagh.github.io/FashionWatch/hm_summary.json"
+ALLOWED_ORIGIN = "https://niamh-murtagh.github.io"
+AI_PROVIDER = "anthropic"
+AI_MODEL = "claude-opus-5-5"

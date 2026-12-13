@@ -1,0 +1,426 @@
+// AW27 Trend Buying Tool: Cloudflare Worker
+// Code computes, the AI explains. Every decision and number below comes from code.
+// No secrets live in this file. The AI key is a Worker secret (AI_API_KEY).
+//
+// Settings (Cloudflare dashboard > Worker > Settings > Variables):
+//   SHEET_CSV_URL   Google Sheet "Publish to web" CSV link (plain variable)
+//   SUMMARY_URL     https://<user>.github.io/<repo>/hm_summary.json (plain variable)
+//   ALLOWED_ORIGIN  https://<user>.github.io (plain variable)
+//   AI_PROVIDER     anthropic | openai | gemini (plain variable)
+//   AI_MODEL        model id for that provider (plain variable)
+//   AI_API_KEY      the key (SECRET, never in a file)
+
+export const POLICY = {
+  pool_eur: 250000,
+  back_share: 0.75,
+  test_share: 0.25,
+  hot_above: 1.2,
+  cool_below: 0.9,
+  fx_drop: 0.03,
+  season_fit_min: 0.9,
+  // Confirmed by Niamh 13 Dec 2026: if every row in a tier hits its cap, leftover money does NOT move to the other tier
+  // it stays as an unspent reserve (follows the 75/25 split literally).
+  spill_to_other_tier: false,
+  grid: {
+    High: { hot: "BACK", steady: "BACK", cool: "TEST" },
+    Mid: { hot: "BACK", steady: "TEST", cool: "PASS" },
+    Low: { hot: "TEST", steady: "PASS", cool: "PASS" },
+  },
+  approver: "Buying Director, AW27 range planning sign-off on 12 February 2027 (fictional date)",
+  out_of_scope: ["menswear", "kidswear", "footwear", "accessories", "markdowns and pricing",
+    "store allocation", "supplier negotiation", "placing orders"],
+};
+
+export const POLICY_TEXT = `Decision Policy (applied by code, in this order):
+Heat = average of two ratios, each the last 7 days' mean divided by the trend's own long-run median (Wikipedia views over 365 days; GDELT news volume over the longest window GDELT returns). Hot above 1.2, steady 0.9 to 1.2, cool below 0.9.
+Grid: High baseline: hot BACK, steady BACK, cool TEST. Mid: hot BACK, steady TEST, cool PASS. Low: hot TEST, steady PASS, cool PASS.
+1 Rehearsal values replace the live inputs for that row. 2 Grid gives the level. 3 If EUR/USD is 3% or more below its 90-day average, any BACK that is not hot becomes TEST. 4 If either live source fails for a row, show "no reading" and cap at TEST. 5 If aw_index is below 0.9, cap at TEST. 6 HOLD: forces PASS; PRIORITY: moves the row to the front of its ranking but never lifts a PASS. 7 Budget: EUR 250,000; BACK rows share 75%, TEST rows 25% (an empty tier's share goes to the other). Within a tier rank by baseline percentile times heat; top of n rows gets weight n, last gets 1; split by weight; no row exceeds its budget cap (excess passes to the next-ranked row). Tie-break: higher percentile, then lower unit cost. Units = spend divided by (unit cost in USD divided by EUR/USD rate).
+Out of scope (refer to the Buying Director): menswear, kidswear, footwear, accessories, markdowns and pricing, store allocation, supplier negotiation, placing orders.`;
+
+const LEVEL_RANK = { PASS: 0, TEST: 1, BACK: 2 };
+const MAX_QUESTION = 500;
+const CACHE_SECONDS = 15 * 60;
+const UA = "AW27TrendBuyingTool/1.0 (NCI MSc student case study; github.io page)";
+
+// ---------- small helpers ----------
+export function parseCSV(text) {
+  const rows = [];
+  let row = [], field = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') q = false;
+      else field += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(field); field = "";
+      if (row.some((f) => f.trim() !== "")) rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  row.push(field);
+  if (row.some((f) => f.trim() !== "")) rows.push(row);
+  const head = rows.shift().map((h) => h.trim().toLowerCase());
+  return rows.map((r) => Object.fromEntries(head.map((h, i) => [h, (r[i] ?? "").trim()])));
+}
+
+const num = (v) => (v === "" || v == null || isNaN(Number(v)) ? null : Number(v));
+const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+export function median(a) {
+  const s = [...a].sort((x, y) => x - y), m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, "");
+const isoDay = (d) => d.toISOString().slice(0, 10);
+const daysAgo = (n, from = new Date()) => new Date(from.getTime() - n * 86400000);
+
+// ---------- baseline lookup ----------
+export function findBaseline(summary, colour, pattern) {
+  const c = (colour || "any").trim(), p = (pattern || "any").trim();
+  const level = p.toLowerCase() === "any" ? "colour" : c.toLowerCase() === "any" ? "pattern" : "pair";
+  const seg = summary.segments.find((s) => s.level === level &&
+    (level === "pattern" || s.colour.toLowerCase() === c.toLowerCase()) &&
+    (level === "colour" || s.pattern.toLowerCase() === p.toLowerCase()));
+  return seg ? { ...seg } : null;
+}
+
+// ---------- heat ----------
+// ratio = mean of the last 7 complete days / median of the whole window.
+// If the median is 0 (a quiet news term), fall back to the window mean; if that is 0 too, no reading.
+export function seriesRatio(values) {
+  if (!values || values.length < 14) return { ratio: null, why: "too little history" };
+  const last7 = values.slice(-7);
+  let base = median(values), baseKind = "median";
+  if (!(base > 0)) { base = mean(values); baseKind = "mean (median was 0)"; }
+  if (!(base > 0)) return { ratio: null, why: "no activity in window" };
+  return { ratio: mean(last7) / base, last7_mean: mean(last7), base, base_kind: baseKind, days: values.length };
+}
+
+export function heatBand(h) {
+  if (h == null) return null;
+  return h > POLICY.hot_above ? "hot" : h < POLICY.cool_below ? "cool" : "steady";
+}
+
+// ---------- the Decision Policy ----------
+// rows: Sheet rows; summary: hm_summary.json; live: { [trend_id]: {wiki, gdelt} }; fx: {latest, avg90,...} or null
+// overrides: optional what-if from the page { trend_id: {heat, budget} }, treated exactly like rehearsal values.
+export function runPolicy(rows, summary, live, fx, overrides = {}) {
+  const fxDrop = fx && fx.latest && fx.avg90 ? (fx.avg90 - fx.latest) / fx.avg90 : null;
+  const fxWeak = fxDrop != null && fxDrop >= POLICY.fx_drop;
+
+  const out = rows.map((r) => {
+    const flags = [], working = [];
+    const id = r.trend_id;
+    const ov = overrides[id] || {};
+    const base = findBaseline(summary, r.colour_group, r.pattern_group);
+
+    // 1. rehearsal values (Sheet columns, or a what-if from the page)
+    const rehHeat = num(ov.heat) ?? num(r.rehearsal_heat);
+    const rehBudget = num(ov.budget) ?? num(r.rehearsal_budget);
+    if (rehHeat != null || rehBudget != null) flags.push(ov.heat != null || ov.budget != null ? "REHEARSAL (what-if)" : "REHEARSAL");
+
+    const l = live[id] || {};
+    const wiki = l.wiki || { ratio: null }, gdelt = l.gdelt || { ratio: null };
+    let heat, heatSource, noReading = false;
+    if (rehHeat != null) {
+      heat = rehHeat; heatSource = "rehearsal value";
+      working.push(`Heat ${rehHeat} comes from a rehearsal value, so live readings are not used for this row.`);
+    } else {
+      const ratios = [wiki.ratio, gdelt.ratio].filter((x) => x != null);
+      noReading = ratios.length < 2;
+      heat = ratios.length ? mean(ratios) : null;
+      heatSource = ratios.length === 2 ? "live (Wikipedia and GDELT)" : ratios.length === 1 ? "live (one source only)" : "none";
+      working.push(`Heat = average of Wikipedia ratio ${fmt(wiki.ratio)} and GDELT ratio ${fmt(gdelt.ratio)} = ${fmt(heat)}.`);
+    }
+    // grid needs a band; with no heat at all we treat it as steady (and the row is capped at TEST below)
+    const band = heatBand(heat) || "steady";
+
+    // baseline: none found means treat as Mid and cap at TEST
+    const tier = base ? base.tier : "Mid";
+    if (!base) { flags.push("no baseline"); working.push("No matching segment in the H&M summary, treated as Mid and capped at TEST."); }
+
+    // 2. grid
+    let level = POLICY.grid[tier][band];
+    working.push(`Grid: ${tier} baseline and ${band} heat gives ${level}.`);
+    const cap = (to, why) => {
+      if (LEVEL_RANK[level] > LEVEL_RANK[to]) { working.push(`${why}: ${level} capped to ${to}.`); level = to; flags.push(`capped: ${why}`); }
+      else working.push(`${why}: no change (already ${level}).`);
+    };
+    // 3. exchange rate
+    if (fxWeak && level === "BACK" && band !== "hot") cap("TEST", `EUR/USD ${(fxDrop * 100).toFixed(1)}% below 90-day average`);
+    // 4. missing data
+    if (noReading) { flags.push("no reading"); cap("TEST", "a live source gave no reading"); }
+    if (!base) cap("TEST", "no baseline");
+    // 5. season fit
+    if (base && base.aw_index < POLICY.season_fit_min) cap("TEST", `season fit (AW index ${base.aw_index.toFixed(2)} below 0.9)`);
+    // 6. notes
+    const notes = (r.notes || "").trim();
+    const hold = /^HOLD:/i.test(notes), priority = /^PRIORITY:/i.test(notes);
+    if (hold) { level = "PASS"; flags.push("HOLD"); working.push("Notes start with HOLD:, so the row is forced to PASS."); }
+    if (priority) { flags.push("PRIORITY"); working.push(level === "PASS" ? "PRIORITY noted but it never lifts a PASS." : "PRIORITY: moved to the front of its tier's ranking."); }
+
+    const capEur = rehBudget ?? num(r.budget_cap_eur) ?? 0;
+    return {
+      trend_id: id, trend_name: r.trend_name, colour_group: r.colour_group, pattern_group: r.pattern_group,
+      level, heat, heat_band: heatOrNull(heat), heat_source: heatSource,
+      wiki, gdelt, baseline: base, tier: base ? base.tier : null,
+      unit_cost_usd: num(r.unit_cost_usd), budget_cap_eur: capEur,
+      budget_cap_source: rehBudget != null ? "rehearsal value" : "Sheet budget_cap_eur",
+      priority, hold, notes, flags, working, spend_eur: 0, units: null,
+    };
+  });
+
+  allocateBudget(out, fx);
+  return { rows: out, fx: fx ? { ...fx, drop_vs_avg90: fxDrop, weak: fxWeak } : null };
+}
+const heatOrNull = (h) => heatBand(h);
+const fmt = (x) => (x == null ? "no reading" : Number(x).toFixed(2));
+
+export function rankScore(r) {
+  const pct = r.baseline ? r.baseline.percentile : 0.5;
+  return pct * (r.heat ?? 1);
+}
+
+export function allocateBudget(rows, fx) {
+  const back = rows.filter((r) => r.level === "BACK"), test = rows.filter((r) => r.level === "TEST");
+  let backPool = POLICY.pool_eur * POLICY.back_share, testPool = POLICY.pool_eur * POLICY.test_share;
+  if (!back.length) { testPool += backPool; backPool = 0; }
+  if (!test.length) { backPool += testPool; testPool = 0; }
+  let unspent;
+  if (POLICY.spill_to_other_tier) {
+    const leftBack = splitTier(back, backPool);
+    unspent = splitTier(test, testPool + leftBack, leftBack);
+  } else unspent = splitTier(back, backPool) + splitTier(test, testPool);
+  const rate = fx && fx.latest ? fx.latest : null;
+  for (const r of rows) {
+    r.spend_eur = Math.round(r.spend_eur);
+    r.units = rate && r.unit_cost_usd ? Math.floor(r.spend_eur / (r.unit_cost_usd / rate)) : null;
+  }
+  rows.unspent_eur = Math.round(unspent);
+  return rows;
+}
+
+function splitTier(tier, pool, spilled = 0) {
+  if (!tier.length || pool <= 0) return pool;
+  const ranked = [...tier].sort((a, b) =>
+    (b.priority - a.priority) || (rankScore(b) - rankScore(a)) ||
+    ((b.baseline?.percentile ?? 0) - (a.baseline?.percentile ?? 0)) ||
+    ((a.unit_cost_usd ?? 0) - (b.unit_cost_usd ?? 0)));
+  const n = ranked.length, totalW = (n * (n + 1)) / 2;
+  let carry = 0;
+  ranked.forEach((r, i) => {
+    const w = n - i;
+    const share = (pool * w) / totalW;
+    let want = share + carry;
+    r.rank_in_tier = i + 1; r.weight = w; r.score = rankScore(r);
+    if (want > r.budget_cap_eur) { carry = want - r.budget_cap_eur; want = r.budget_cap_eur; r.flags.push("budget cap reached"); }
+    else carry = 0;
+    r.spend_eur = want;
+    r.working.push(`Budget: ${r.level} tier rank ${i + 1} of ${n} (score ${r.score.toFixed(3)} = percentile x heat), weight ${w} of ${totalW}, share EUR ${Math.round(share).toLocaleString("en-IE")}, spend EUR ${Math.round(want).toLocaleString("en-IE")} (cap EUR ${r.budget_cap_eur.toLocaleString("en-IE")}).`);
+  });
+  if (spilled > 0) ranked.forEach((r) => r.flags.push(`includes spill-over from full BACK tier`));
+  return carry; // money no row in this tier could take
+}
+
+// ---------- live sources ----------
+async function cached(key, ttl, fn) {
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  const req = new Request("https://cache.aw27.internal/" + encodeURIComponent(key));
+  if (cache) { const hit = await cache.match(req); if (hit) return hit.json(); }
+  const val = await fn();
+  if (cache && val && !val.error) await cache.put(req, new Response(JSON.stringify(val), { headers: { "Cache-Control": `max-age=${ttl}` } }));
+  return val;
+}
+
+async function fetchWiki(article) {
+  const now = new Date(), end = daysAgo(1, now), start = daysAgo(365, now);
+  const url = `https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/${encodeURIComponent(article.replace(/ /g, "_"))}/daily/${ymd(start)}/${ymd(end)}`;
+  return cached("wiki:" + article, CACHE_SECONDS, async () => {
+    try {
+      const res = await fetch(url, { headers: { "User-Agent": UA, "Api-User-Agent": UA } });
+      if (!res.ok) return { ratio: null, error: `HTTP ${res.status}`, source: url };
+      const items = (await res.json()).items || [];
+      const r = seriesRatio(items.map((i) => i.views));
+      return { ...r, source: "Wikipedia pageviews (Wikimedia REST API), article " + article, url,
+        window: items.length ? `${items[0].timestamp.slice(0, 8)} to ${items.at(-1).timestamp.slice(0, 8)}` : null,
+        read_at: new Date().toISOString() };
+    } catch (e) { return { ratio: null, error: String(e), source: url }; }
+  });
+}
+
+// GDELT asks for about one request every 5 seconds, so calls are queued.
+let lastGdelt = 0;
+async function gdeltSlot() {
+  const wait = lastGdelt + 5500 - Date.now();
+  lastGdelt = Math.max(Date.now(), lastGdelt + 5500);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+}
+async function fetchGdelt(query) {
+  const url = `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(query)}&mode=timelinevol&format=json&timespan=12m`;
+  return cached("gdelt:" + query, CACHE_SECONDS, async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await gdeltSlot();
+      try {
+        const res = await fetch(url, { headers: { "User-Agent": UA } });
+        if (res.status === 429) continue;
+        if (!res.ok) return { ratio: null, error: `HTTP ${res.status}`, source: url };
+        const data = await res.json();
+        const pts = data.timeline?.[0]?.data || [];
+        const today = isoDay(new Date()).replace(/-/g, "");
+        const full = pts.filter((p) => !p.date.startsWith(today)); // drop today's partial day
+        const r = seriesRatio(full.map((p) => p.value));
+        return { ...r, source: "GDELT DOC 2.0 news volume, query: " + query, url,
+          window: full.length ? `${full[0].date.slice(0, 8)} to ${full.at(-1).date.slice(0, 8)}` : null,
+          read_at: new Date().toISOString() };
+      } catch (e) { return { ratio: null, error: String(e), source: url }; }
+    }
+    return { ratio: null, error: "GDELT rate limit (HTTP 429)", source: url };
+  });
+}
+
+async function fetchFx() {
+  return cached("fx", CACHE_SECONDS, async () => {
+    try {
+      const end = new Date(), start = daysAgo(90, end);
+      const [l, s] = await Promise.all([
+        fetch("https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD").then((r) => r.json()),
+        fetch(`https://api.frankfurter.dev/v1/${isoDay(start)}..${isoDay(end)}?base=EUR&symbols=USD`).then((r) => r.json()),
+      ]);
+      const vals = Object.values(s.rates || {}).map((x) => x.USD).filter(Number.isFinite);
+      return { latest: l.rates.USD, latest_date: l.date, avg90: mean(vals), avg90_days: vals.length,
+        avg90_window: `${s.start_date} to ${s.end_date}`, source: "Frankfurter (European Central Bank reference rates)",
+        read_at: new Date().toISOString() };
+    } catch (e) { return { error: String(e) }; }
+  });
+}
+
+// ---------- questions ----------
+const OOS_WORDS = [/\bmens?wear\b/i, /\bmen'?s\b/i, /\bkids?(wear)?\b/i, /\bchild/i, /\bfootwear\b/i, /\bshoes?\b/i, /\bboots?\b/i,
+  /\baccessor/i, /\bbags?\b/i, /\bmarkdowns?\b/i, /\bpric(e|ing)\b/i, /\bretail price\b/i, /\bstore allocation\b/i, /\ballocat\w* .*stores?\b/i,
+  /\bsuppliers?\b/i, /\bnegotiat/i, /\bplace (an |the )?orders?\b/i, /\bplacing orders?\b/i, /\bpurchase orders?\b/i];
+export function isOutOfScope(q) { return OOS_WORDS.some((re) => re.test(q)); }
+
+export function bigDataExtracts(summary) {
+  const col = summary.segments.filter((s) => s.level === "colour");
+  const pat = summary.segments.filter((s) => s.level === "pattern");
+  const pick = (s) => ({ colour: s.colour, pattern: s.pattern, aw_index: +s.aw_index.toFixed(2), aw_share: +s.aw_share.toFixed(4), u25_vs_all: +s.u25_vs_all.toFixed(2), tier: s.tier });
+  const by = (arr, k, dir) => [...arr].sort((a, b) => dir * (b[k] - a[k])).slice(0, 5).map(pick);
+  return {
+    source: summary.meta.source, generated_on: summary.meta.generated_on, aw_window: summary.meta.aw_window, scope: summary.meta.scope,
+    colours_most_autumn_winter: by(col, "aw_index", 1), colours_least_autumn_winter: by(col, "aw_index", -1),
+    colours_leaning_under25: by(col, "u25_vs_all", 1), colours_leaning_over25: by(col, "u25_vs_all", -1),
+    patterns_most_autumn_winter: by(pat, "aw_index", 1), patterns_leaning_under25: by(pat, "u25_vs_all", 1),
+    totals: summary.meta.totals,
+  };
+}
+
+// ---------- AI (explains only) ----------
+const AI_RULES = `You explain the output of a buying decision tool for a fictional mid-market department store (womenswear, AW27).
+Rules: Use ONLY the numbers in the data given. Never change, recompute or invent a number, level or budget. If the data does not answer the question, say "I can't answer that from this data." If the question is about menswear, kidswear, footwear, accessories, markdowns and pricing, store allocation, supplier negotiation or placing orders, say it is out of scope and refer it to the Buying Director. Write in plain, warm British/Irish English, no em dashes, short paragraphs or bullets, top recommendation first. Mention the source and date of figures you quote. End with: "AI can make mistakes; a person makes the final decision."`;
+
+async function callAI(env, question, payload) {
+  if (!env.AI_API_KEY || !env.AI_PROVIDER || !env.AI_MODEL) return { text: null, note: "AI explanation not set up yet. The table above is computed by code and is complete without it." };
+  const user = `Question: ${question}\n\nPolicy:\n${POLICY_TEXT}\n\nComputed results and extracts (JSON):\n${JSON.stringify(payload)}`;
+  const p = env.AI_PROVIDER.toLowerCase();
+  let res, text;
+  if (p === "anthropic") {
+    res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+      headers: { "x-api-key": env.AI_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: env.AI_MODEL, max_tokens: 900, system: AI_RULES, messages: [{ role: "user", content: user }] }) });
+    const j = await res.json(); text = j.content?.map((c) => c.text || "").join("") || j.error?.message;
+  } else if (p === "openai") {
+    res = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST",
+      headers: { authorization: `Bearer ${env.AI_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({ model: env.AI_MODEL, messages: [{ role: "system", content: AI_RULES }, { role: "user", content: user }] }) });
+    const j = await res.json(); text = j.choices?.[0]?.message?.content || j.error?.message;
+  } else if (p === "gemini") {
+    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${env.AI_MODEL}:generateContent`, { method: "POST",
+      headers: { "x-goog-api-key": env.AI_API_KEY, "content-type": "application/json" },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: AI_RULES }] }, contents: [{ role: "user", parts: [{ text: user }] }] }) });
+    const j = await res.json(); text = j.candidates?.[0]?.content?.parts?.map((x) => x.text).join("") || j.error?.message;
+  } else return { text: null, note: `Unknown AI_PROVIDER "${env.AI_PROVIDER}".` };
+  return res.ok ? { text, provider: p, model: env.AI_MODEL } : { text: null, note: `AI call failed (HTTP ${res.status}): ${text || ""}`.slice(0, 300) };
+}
+
+// trim the payload the AI sees: the whole table, minus raw URLs
+function aiTable(result) {
+  return {
+    fx: result.fx, unspent_eur: result.rows.unspent_eur,
+    rows: result.rows.map((r) => ({ trend: r.trend_name, id: r.trend_id, level: r.level, flags: r.flags, heat: r.heat && +r.heat.toFixed(2),
+      heat_band: r.heat_band, heat_source: r.heat_source, wiki_ratio: r.wiki.ratio && +r.wiki.ratio.toFixed(2), gdelt_ratio: r.gdelt.ratio && +r.gdelt.ratio.toFixed(2),
+      tier: r.tier, aw_share: r.baseline?.aw_share, aw_index: r.baseline && +r.baseline.aw_index.toFixed(2), u25_vs_all: r.baseline && +r.baseline.u25_vs_all.toFixed(2),
+      percentile: r.baseline?.percentile, spend_eur: r.spend_eur, units: r.units, budget_cap_eur: r.budget_cap_eur, working: r.working })),
+  };
+}
+
+// ---------- HTTP ----------
+function cors(env, req) {
+  const origin = req.headers.get("Origin") || "";
+  const allowed = (env.ALLOWED_ORIGIN || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const ok = allowed.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  return { "Access-Control-Allow-Origin": ok ? origin : allowed[0] || "*", "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+    "Access-Control-Allow-Headers": "content-type", Vary: "Origin" };
+}
+const json = (obj, status, headers) => new Response(JSON.stringify(obj, null, 1), { status, headers: { "content-type": "application/json", ...headers } });
+
+export async function buildResult(env, overrides = {}) {
+  if (!env.SHEET_CSV_URL) throw new Error("SHEET_CSV_URL is not set on the Worker.");
+  const sheetReadAt = new Date().toISOString();
+  const sheetRes = await fetch(env.SHEET_CSV_URL + (env.SHEET_CSV_URL.includes("?") ? "&" : "?") + "t=" + Date.now(), { cf: { cacheTtl: 0 } });
+  if (!sheetRes.ok) throw new Error(`Could not read the Google Sheet (HTTP ${sheetRes.status}).`);
+  const rows = parseCSV(await sheetRes.text()).filter((r) => r.trend_id);
+  const summary = await cached("summary", 3600, async () => (await fetch(env.SUMMARY_URL)).json());
+
+  const fx = await fetchFx();
+  const live = {};
+  // Wikipedia in parallel; GDELT queued (one every ~5.5 s, cached 15 minutes)
+  const wikis = await Promise.all(rows.map((r) => (r.wiki_article ? fetchWiki(r.wiki_article) : { ratio: null, error: "no wiki_article" })));
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const needLive = num(overrides[r.trend_id]?.heat) == null && num(r.rehearsal_heat) == null;
+    live[r.trend_id] = { wiki: wikis[i], gdelt: needLive && r.news_query ? await fetchGdelt(r.news_query) : { ratio: null, error: needLive ? "no news_query" : "not needed (rehearsal)" } };
+  }
+  const result = runPolicy(rows, summary, live, fx && !fx.error ? fx : null, overrides);
+  return { result, meta: { sheet_read_at: sheetReadAt, sheet_source: "Google Sheet (published CSV), fictional values",
+    summary_meta: { generated_on: summary.meta.generated_on, source: summary.meta.source, aw_window: summary.meta.aw_window, scope: summary.meta.scope },
+    fx_error: fx?.error || null, policy: POLICY }, summary };
+}
+
+export default {
+  async fetch(req, env) {
+    const h = cors(env, req);
+    if (req.method === "OPTIONS") return new Response(null, { headers: h });
+    const url = new URL(req.url);
+    if (req.method === "GET" && url.pathname === "/health") return json({ ok: true, time: new Date().toISOString() }, 200, h);
+    if (req.method !== "POST" || url.pathname !== "/ask") return json({ error: "Use POST /ask" }, 404, h);
+
+    let body;
+    try { body = await req.json(); } catch { return json({ error: "Send JSON: {\"question\": \"...\"}" }, 400, h); }
+    const question = String(body.question || "").trim().slice(0, MAX_QUESTION);
+    if (!question) return json({ error: "Please type a question." }, 400, h);
+
+    // what-if values from the page (max 8 rows, numbers only)
+    const overrides = {};
+    for (const [k, v] of Object.entries(body.what_if || {}).slice(0, 8)) {
+      const o = {}; if (num(v?.heat) != null) o.heat = num(v.heat); if (num(v?.budget) != null) o.budget = num(v.budget);
+      if (Object.keys(o).length) overrides[String(k).slice(0, 20)] = o;
+    }
+
+    if (isOutOfScope(question)) {
+      return json({ question, out_of_scope: true, table: null,
+        explanation: { text: "I can't answer that from this data. This tool only covers womenswear AW27 trend levels and how the EUR 250,000 own-brand budget is split. Menswear, kidswear, footwear, accessories, markdowns and pricing, store allocation, supplier negotiation and placing orders are out of scope, so please take this to the Buying Director. AI can make mistakes; a person makes the final decision.", by: "code (scope check)" } }, 200, h);
+    }
+
+    try {
+      const { result, meta, summary } = await buildResult(env, overrides);
+      const explanation = await callAI(env, question, { table: aiTable(result), big_data_summary: bigDataExtracts(summary), what_if: overrides });
+      return json({ question, out_of_scope: false, generated_at: new Date().toISOString(), meta, fx: result.fx,
+        unspent_eur: result.rows.unspent_eur, table: result.rows, big_data: bigDataExtracts(summary), explanation }, 200, h);
+    } catch (e) {
+      return json({ error: String(e.message || e) }, 502, h);
+    }
+  },
+};

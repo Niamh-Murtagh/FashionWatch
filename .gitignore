@@ -1,0 +1,8 @@
+# never commit keys or local settings
+.dev.vars
+.env
+*.env
+.wrangler/
+node_modules/
+.DS_Store
+Thumbs.db
