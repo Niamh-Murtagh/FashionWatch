@@ -2,7 +2,7 @@
 
 NCI MSc, module 9BDAIB, Final Project: DataStory Case Study.
 
-A live decision tool for a fictional mid-market department store. For each of 8 AW26 luxury trends it recommends BACK, TEST or PASS for an affordable AW27 womenswear own-brand range and splits a fixed EUR 250,000 budget. Code computes every level and number; the AI only explains them. AI can make mistakes; a person makes the final decision.
+A live decision tool for a fictional founder who has won EUR 250,000 in the lotto and is starting their own womenswear label. For each of 8 AW26 luxury trends it recommends BACK, TEST or PASS for their first, affordable AW27 range and splits the EUR 250,000. Code computes every level and number; the AI only explains them. AI can make mistakes; a person makes the final decision.
 
 ## What is in this folder
 

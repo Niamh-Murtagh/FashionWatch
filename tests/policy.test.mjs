@@ -69,6 +69,11 @@ ok(r2.t06.rank_in_tier === 1, "PRIORITY moves Checks to the front of its tier");
 ok(r2.t05.level === "BACK" && r2.t05.flags.includes("REHEARSAL"), "rehearsal heat 1.5 lifts Yellowish Brown to BACK, labelled REHEARSAL");
 ok(r2.t01.spend_eur <= 10000 && r2.t01.flags.includes("REHEARSAL"), "rehearsal budget caps Dark Blue at EUR 10,000");
 
+// 7b. NOSUPPLY caps a BACK at TEST
+const sheet3 = sheet.map((r) => ({ ...r })); sheet3[0].notes = "NOSUPPLY: no fabric slot";
+res = byId(runPolicy(sheet3, summary, liveAll(1.5, 1.5), fxFlat));
+ok(res.t01.level === "TEST" && res.t01.flags.includes("NOSUPPLY"), "NOSUPPLY: a hot trend that would be BACK is capped at TEST and flagged");
+
 // 8. Budget: totals, caps, tiers
 res = runPolicy(sheet, summary, liveAll(1.0, 1.0), fxFlat);
 const total = res.rows.reduce((a, r) => a + r.spend_eur, 0) + res.rows.unspent_eur;

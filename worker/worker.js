@@ -27,7 +27,7 @@ export const POLICY = {
     Mid: { hot: "BACK", steady: "TEST", cool: "PASS" },
     Low: { hot: "TEST", steady: "PASS", cool: "PASS" },
   },
-  approver: "Buying Director, AW27 range planning sign-off on 12 February 2027 (fictional date)",
+  approver: "The founder, who commits the first AW27 range on 12 February 2027 (fictional date)",
   out_of_scope: ["menswear", "kidswear", "footwear", "accessories", "markdowns and pricing",
     "store allocation", "supplier negotiation", "placing orders"],
 };
@@ -35,8 +35,8 @@ export const POLICY = {
 export const POLICY_TEXT = `Decision Policy (applied by code, in this order):
 Heat = average of two ratios, each a recent mean divided by the trend's own long-run baseline (Wikipedia views: last 7 days vs 365-day median; news: Guardian articles per day over the last 28 days vs the 365-day daily average, or GDELT news volume, last 7 days vs its 12-month median, as backup). If a news term has fewer than 52 Guardian articles a year it is too rare to read, and heat is the Wikipedia ratio alone (no cap). Hot above 1.2, steady 0.9 to 1.2, cool below 0.9.
 Grid: High baseline: hot BACK, steady BACK, cool TEST. Mid: hot BACK, steady TEST, cool PASS. Low: hot TEST, steady PASS, cool PASS.
-1 Rehearsal values replace the live inputs for that row. 2 Grid gives the level. 3 If EUR/USD is 3% or more below its 90-day average, any BACK that is not hot becomes TEST. 4 If either live source fails for a row, show "no reading" and cap at TEST. 5 If aw_index is below 0.9, cap at TEST. 6 HOLD: forces PASS; PRIORITY: moves the row to the front of its ranking but never lifts a PASS. 7 Budget: EUR 250,000; BACK rows share 75%, TEST rows 25% (an empty tier's share goes to the other). Within a tier rank by baseline percentile times heat; top of n rows gets weight n, last gets 1; split by weight; no row exceeds its budget cap (excess passes to the next-ranked row). Tie-break: higher percentile, then lower unit cost. Units = spend divided by (unit cost in USD divided by EUR/USD rate).
-Out of scope (refer to the Buying Director): menswear, kidswear, footwear, accessories, markdowns and pricing, store allocation, supplier negotiation, placing orders.`;
+1 Rehearsal values replace the live inputs for that row. 2 Grid gives the level. 3 If EUR/USD is 3% or more below its 90-day average, any BACK that is not hot becomes TEST. 4 If either live source fails for a row, show "no reading" and cap at TEST. 5 If aw_index is below 0.9, cap at TEST. 6 NOSUPPLY: means it cannot be BACK (capped at TEST, flagged to the founder); HOLD: forces PASS; PRIORITY: moves the row to the front of its ranking but never lifts a PASS. 7 Budget: EUR 250,000; BACK rows share 75%, TEST rows 25% (an empty tier's share goes to the other). Within a tier rank by baseline percentile times heat; top of n rows gets weight n, last gets 1; split by weight; no row exceeds its budget cap (excess passes to the next-ranked row). Tie-break: higher percentile, then lower unit cost. Units = spend divided by (unit cost in USD divided by EUR/USD rate).
+Out of scope (the founder decides these outside this tool): menswear, kidswear, footwear, accessories, markdowns and pricing, store allocation, supplier negotiation, placing orders.`;
 
 const LEVEL_RANK = { PASS: 0, TEST: 1, BACK: 2 };
 const MAX_QUESTION = 500;
@@ -165,6 +165,8 @@ export function runPolicy(rows, summary, live, fx, overrides = {}) {
     // 6. notes
     const notes = (r.notes || "").trim();
     const hold = /^HOLD:/i.test(notes), priority = /^PRIORITY:/i.test(notes);
+    // NOSUPPLY: no supplier slot or fabric for AW27, so it cannot be BACK (gets the TEST measures), flagged to the founder
+    if (/^NOSUPPLY:/i.test(notes)) { cap("TEST", "NOSUPPLY (no AW27 supplier slot or fabric; flag to the founder)"); flags.push("NOSUPPLY"); }
     if (hold) { level = "PASS"; flags.push("HOLD"); working.push("Notes start with HOLD:, so the row is forced to PASS."); }
     if (priority) { flags.push("PRIORITY"); working.push(level === "PASS" ? "PRIORITY noted but it never lifts a PASS." : "PRIORITY: moved to the front of its tier's ranking."); }
 
@@ -372,8 +374,8 @@ export function bigDataExtracts(summary) {
 }
 
 // ---------- AI (explains only) ----------
-const AI_RULES = `You explain the output of a buying decision tool for a fictional mid-market department store (womenswear, AW27).
-Rules: Use ONLY the numbers in the data given. Never change, recompute or invent a number, level or budget. If the data does not answer the question, say "I can't answer that from this data." If the question is about menswear, kidswear, footwear, accessories, markdowns and pricing, store allocation, supplier negotiation or placing orders, say it is out of scope and refer it to the Buying Director. Write in plain, warm British/Irish English, no em dashes, short paragraphs or bullets, top recommendation first. Mention the source and date of figures you quote. End with: "AI can make mistakes; a person makes the final decision."`;
+const AI_RULES = `You explain the output of a buying decision tool for a fictional founder who won EUR 250,000 in the lotto and is starting their own womenswear label (first range: AW27). Speak to the founder as "you".
+Rules: Use ONLY the numbers in the data given. Never change, recompute or invent a number, level or budget. If the data does not answer the question, say "I can't answer that from this data." If the question is about menswear, kidswear, footwear, accessories, markdowns and pricing, store allocation, supplier negotiation or placing orders, say it is out of scope and that it is the founder's own call, outside this tool. Write in plain, warm British/Irish English, no em dashes, short paragraphs or bullets, top recommendation first. Mention the source and date of figures you quote. End with: "AI can make mistakes; a person makes the final decision."`;
 
 async function callAI(env, question, payload) {
   if (!env.AI_API_KEY || !env.AI_PROVIDER || !env.AI_MODEL) return { text: null, note: "AI explanation not set up yet. The table above is computed by code and is complete without it." };
@@ -526,7 +528,7 @@ export default {
 
     if (isOutOfScope(question)) {
       return json({ question, out_of_scope: true, table: null,
-        explanation: { text: "I can't answer that from this data. This tool only covers womenswear AW27 trend levels and how the EUR 250,000 own-brand budget is split. Menswear, kidswear, footwear, accessories, markdowns and pricing, store allocation, supplier negotiation and placing orders are out of scope, so please take this to the Buying Director. AI can make mistakes; a person makes the final decision.", by: "code (scope check)" } }, 200, h);
+        explanation: { text: "I can't answer that from this data. This tool only covers womenswear AW27 trend levels and how your EUR 250,000 lotto budget is split. Menswear, kidswear, footwear, accessories, markdowns and pricing, store allocation, supplier negotiation and placing orders are out of scope, so that one is your call as founder, outside this tool. AI can make mistakes; a person makes the final decision.", by: "code (scope check)" } }, 200, h);
     }
 
     try {
