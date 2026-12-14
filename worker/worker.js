@@ -9,6 +9,7 @@
 //   AI_PROVIDER     anthropic | openai | gemini (plain variable)
 //   AI_MODEL        model id for that provider (plain variable)
 //   AI_API_KEY      the key (SECRET, never in a file)
+//   GUARDIAN_API_KEY  Guardian Open Platform key (SECRET). If set, news heat comes from The Guardian, with GDELT as backup.
 
 export const POLICY = {
   pool_eur: 250000,
@@ -32,7 +33,7 @@ export const POLICY = {
 };
 
 export const POLICY_TEXT = `Decision Policy (applied by code, in this order):
-Heat = average of two ratios, each the last 7 days' mean divided by the trend's own long-run median (Wikipedia views over 365 days; GDELT news volume over the longest window GDELT returns). Hot above 1.2, steady 0.9 to 1.2, cool below 0.9.
+Heat = average of two ratios, each the last 7 days' mean divided by the trend's own long-run baseline (Wikipedia views: 365-day median; news: Guardian article count per day vs its 365-day daily average, or GDELT news volume vs its 12-month median as backup). Hot above 1.2, steady 0.9 to 1.2, cool below 0.9.
 Grid: High baseline: hot BACK, steady BACK, cool TEST. Mid: hot BACK, steady TEST, cool PASS. Low: hot TEST, steady PASS, cool PASS.
 1 Rehearsal values replace the live inputs for that row. 2 Grid gives the level. 3 If EUR/USD is 3% or more below its 90-day average, any BACK that is not hot becomes TEST. 4 If either live source fails for a row, show "no reading" and cap at TEST. 5 If aw_index is below 0.9, cap at TEST. 6 HOLD: forces PASS; PRIORITY: moves the row to the front of its ranking but never lifts a PASS. 7 Budget: EUR 250,000; BACK rows share 75%, TEST rows 25% (an empty tier's share goes to the other). Within a tier rank by baseline percentile times heat; top of n rows gets weight n, last gets 1; split by weight; no row exceeds its budget cap (excess passes to the next-ranked row). Tie-break: higher percentile, then lower unit cost. Units = spend divided by (unit cost in USD divided by EUR/USD rate).
 Out of scope (refer to the Buying Director): menswear, kidswear, footwear, accessories, markdowns and pricing, store allocation, supplier negotiation, placing orders.`;
@@ -132,8 +133,9 @@ export function runPolicy(rows, summary, live, fx, overrides = {}) {
       const ratios = [wiki.ratio, gdelt.ratio].filter((x) => x != null);
       noReading = ratios.length < 2;
       heat = ratios.length ? mean(ratios) : null;
-      heatSource = ratios.length === 2 ? "live (Wikipedia and GDELT)" : ratios.length === 1 ? "live (one source only)" : "none";
-      working.push(`Heat = average of Wikipedia ratio ${fmt(wiki.ratio)} and GDELT ratio ${fmt(gdelt.ratio)} = ${fmt(heat)}.`);
+      const newsName = gdelt.provider || "GDELT";
+      heatSource = ratios.length === 2 ? `live (Wikipedia and ${newsName})` : ratios.length === 1 ? "live (one source only)" : "none";
+      working.push(`Heat = average of Wikipedia ratio ${fmt(wiki.ratio)} and ${newsName} ratio ${fmt(gdelt.ratio)} = ${fmt(heat)}.`);
     }
     // grid needs a band; with no heat at all we treat it as steady (and the row is capped at TEST below)
     const band = heatBand(heat) || "steady";
@@ -298,6 +300,33 @@ async function fetchGdelt(query) {
   return val;
 }
 
+// The Guardian Open Platform: article counts for the news_query. Two calls per trend:
+// articles in the last 7 complete days, and in the last 365 days. Ratio = last-7-day daily average
+// divided by the 365-day daily average (article counts are mostly 0 on a given day, so a daily median
+// would be 0; the average is the fair long-run baseline here).
+async function guardianCount(key, q, from, to) {
+  const url = `https://content.guardianapis.com/search?q=${encodeURIComponent(q)}&from-date=${from}&to-date=${to}&page-size=1&api-key=${encodeURIComponent(key)}`;
+  const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(10000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const j = await res.json();
+  if (j.response?.status !== "ok") throw new Error(j.response?.message || "unexpected reply");
+  return j.response.total;
+}
+async function fetchGuardian(key, query) {
+  return cached("guardian:" + query, CACHE_SECONDS, async () => {
+    const end = daysAgo(1), start7 = daysAgo(7), start365 = daysAgo(365);
+    try {
+      const [n7, n365] = await Promise.all([guardianCount(key, query, isoDay(start7), isoDay(end)), guardianCount(key, query, isoDay(start365), isoDay(end))]);
+      const last7 = n7 / 7, base = n365 / 365;
+      if (!(base > 0)) return { ratio: null, error: "no Guardian articles in the last year", provider: "Guardian" };
+      return { ratio: last7 / base, last7_mean: last7, base, base_kind: "365-day daily average", days: 365, provider: "Guardian",
+        articles_7d: n7, articles_365d: n365,
+        source: `The Guardian Open Platform, query: ${query} (${n7} articles in 7 days, ${n365} in 365 days)`,
+        window: `${isoDay(start365)} to ${isoDay(end)}`, read_at: new Date().toISOString() };
+    } catch (e) { return { ratio: null, error: "Guardian: " + String(e.message || e), provider: "Guardian" }; }
+  });
+}
+
 async function fetchFx() {
   return cached("fx", CACHE_SECONDS, async () => {
     try {
@@ -432,14 +461,34 @@ export async function buildResult(env, overrides = {}, browserGdelt = {}, browse
     const n = needs[i];
     let gdelt;
     if (!n.news) gdelt = { ratio: null, error: rows[i].news_query ? "not needed (rehearsal)" : "no news_query" };
-    else gdelt = gdeltFromBrowser(browserGdelt[n.news], n.news) ||
-      (browserTried ? { ratio: null, error: "GDELT gave the browser no reading (usually its rate limit)" } : await fetchGdelt(n.news));
+    else {
+      // The Guardian first (if a key is set), then GDELT read by the browser, then GDELT from here.
+      const guardian = env.GUARDIAN_API_KEY ? await fetchGuardian(env.GUARDIAN_API_KEY, n.news) : null;
+      gdelt = (guardian && guardian.ratio != null && guardian) || gdeltFromBrowser(browserGdelt[n.news], n.news) ||
+        (browserTried || guardian ? { ratio: null, error: guardian ? guardian.error + "; GDELT backup gave no reading" : "GDELT gave the browser no reading (usually its rate limit)" } : await fetchGdelt(n.news));
+      if (guardian && guardian.ratio == null && gdelt.ratio != null) gdelt = { ...gdelt, note: "GDELT used as backup because " + guardian.error };
+    }
     live[n.id] = { wiki: bundle.wiki[i], gdelt };
   }
   const result = runPolicy(rows, summary, live, fx && !fx.error ? fx : null, overrides);
   return { result, meta: { sheet_read_at: sheetReadAt, sheet_source: "Google Sheet (published CSV), fictional values",
     summary_meta: { generated_on: summary.meta.generated_on, source: summary.meta.source, aw_window: summary.meta.aw_window, scope: summary.meta.scope },
     fx_error: fx?.error || null, policy: POLICY }, summary };
+}
+
+// Backup route for the Irish retail card: the page reads the CSO directly first, and uses this only if that fails.
+// Fixed address (no user input), kept in Cloudflare's cache for 6 hours. CSO data is CC BY 4.0.
+const CSO_RSM08 = "https://ws.cso.ie/public/api.restful/PxStat.Data.Cube_API.ReadDataset/RSM08/JSON-stat/2.0/en";
+async function retail(h) {
+  const key = new Request("https://cache.local/cso-rsm08");
+  let res = await caches.default.match(key);
+  if (!res) {
+    const r = await fetch(CSO_RSM08, { signal: AbortSignal.timeout(20000) });
+    if (!r.ok) return json({ error: `CSO answered HTTP ${r.status}` }, 502, h);
+    res = new Response(await r.text(), { headers: { "content-type": "application/json", "Cache-Control": "max-age=21600" } });
+    await caches.default.put(key, res.clone());
+  }
+  return new Response(res.body, { status: 200, headers: { ...h, "content-type": "application/json" } });
 }
 
 export default {
@@ -449,9 +498,10 @@ export default {
     const url = new URL(req.url);
     if (req.method === "GET" && url.pathname === "/health") return json({ ok: true, time: new Date().toISOString() }, 200, h);
     if (req.method === "GET" && url.pathname === "/queries") {
-      try { const rows = await readSheet(env); return json({ queries: [...new Set(rows.map((r) => r.news_query).filter(Boolean))] }, 200, h); }
+      try { const rows = await readSheet(env); return json({ queries: [...new Set(rows.map((r) => r.news_query).filter(Boolean))], news_source: env.GUARDIAN_API_KEY ? "guardian" : "gdelt" }, 200, h); }
       catch (e) { return json({ error: String(e.message || e) }, 502, h); }
     }
+    if (req.method === "GET" && url.pathname === "/retail") return retail(h);
     if (req.method !== "POST" || url.pathname !== "/ask") return json({ error: "Use POST /ask" }, 404, h);
 
     let body;

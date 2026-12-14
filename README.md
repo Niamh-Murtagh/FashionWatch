@@ -31,13 +31,15 @@ Type a number in the Sheet's `rehearsal_heat` or `rehearsal_budget` column for a
 ## Live sources
 
 - Wikipedia daily pageviews, Wikimedia REST API, last 365 days (sent with a descriptive User-Agent).
-- GDELT DOC 2.0 `timelinevol`, `timespan=12m` (tested 13 Dec 2026: daily values back to 19 Dec 2025, so about 12 months). GDELT refuses Cloudflare's shared addresses, so the page reads it in the visitor's browser (one request every 5.5 seconds, kept 15 minutes in the browser) and sends the raw daily points to the Worker, which computes the ratio. The Worker only tries GDELT itself for a query the browser could not read. The page gets the query list from `GET /queries`.
+- The Guardian Open Platform (news volume, used when the Worker has a `GUARDIAN_API_KEY` secret): for each news query, the number of Guardian articles in the last 7 complete days (per day) divided by the daily average over the last 365 days. Get a free developer key at open-platform.theguardian.com, then in Cloudflare open the Worker, Settings, Variables and Secrets, and add `GUARDIAN_API_KEY` as type Secret. Never put the key in a file. When the secret is set, the page skips GDELT.
+- GDELT DOC 2.0 (backup news source when no Guardian key is set or the Guardian fails) `timelinevol`, `timespan=12m` (tested 13 Dec 2026: daily values back to 19 Dec 2025, so about 12 months). GDELT refuses Cloudflare's shared addresses, so the page reads it in the visitor's browser (one request every 5.5 seconds, kept 15 minutes in the browser) and sends the raw daily points to the Worker, which computes the ratio. The Worker only tries GDELT itself for a query the browser could not read. The page gets the query list from `GET /queries`.
 - Frankfurter (ECB reference rates): latest EUR/USD and the 90-day average.
+- Irish retail card: CSO Retail Sales Index, table RSM08 (JSON-stat 2.0 from ws.cso.ie). The page reads it directly and falls back to the Worker's `GET /retail` (a cached copy, 6 hours). It is context only and does not change any level. These are shop sales, not searches.
 
 ## Safety check before submitting
 
-Search the repo for a key: `git grep -n -i -E "sk-|api[_-]?key|AIza"`. Only the variable name `AI_API_KEY` should appear.
+Search the repo for a key: `git grep -n -i -E "sk-|api[_-]?key|AIza"`. Only the variable names `AI_API_KEY` and `GUARDIAN_API_KEY` should appear.
 
 ## Licences
 
-H&M Personalized Fashion Recommendations (Kaggle): non-commercial and academic use. Wikipedia pageviews: Wikimedia Foundation. GDELT: free and open. Frankfurter: ECB reference rates. All Sheet values are fictional.
+H&M Personalized Fashion Recommendations (Kaggle): non-commercial and academic use. Wikipedia pageviews: Wikimedia Foundation. Guardian: Powered by the Guardian Open Platform (developer key, non-commercial). GDELT: free and open. CSO: CC BY 4.0. Frankfurter: ECB reference rates. All Sheet values are fictional.

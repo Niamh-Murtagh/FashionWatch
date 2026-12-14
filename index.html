@@ -107,6 +107,12 @@
   .BACK { background:radial-gradient(circle at 30% 20%, #e0394f, var(--back)); } .TEST { background:var(--test); } .PASS { background:var(--pass); }
   .flag { display:inline-block; font-size:.82rem; border:1px solid var(--line); border-radius:6px; padding:0 6px; margin:1px 3px 1px 0; color:var(--text-dim); }
   .flag.reh { border-color:var(--cherry-hi); color:var(--cherry-hi); font-weight:700; }
+  .retail { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-top:8px; }
+  .rtile { padding:16px; border-radius:18px; background:#0a0103; border:1px solid var(--line); }
+  .rtile .nm { font:400 1.15rem/1.15 var(--display); letter-spacing:.05em; text-transform:uppercase; color:var(--text); min-height:2.4em; }
+  .rtile .big { font:400 2.4rem/1 var(--display); color:var(--cherry-hi); margin-top:8px; }
+  .rtile .yoy { font-weight:700; color:var(--text-dim); }
+  .rtile svg { width:100%; height:52px; margin-top:8px; display:block; }
   .small { font-size:.9rem; color:var(--text-faint); }
   details summary { cursor:pointer; color:var(--cherry-hi); font-style:italic; }
   details ol { margin:6px 0; padding-left:18px; font-size:.95rem; color:var(--text-dim); }
@@ -220,6 +226,15 @@
       <p class="small" id="tableNote"></p>
     </div>
   </section>
+
+  <section>
+    <div class="card" id="retailCard">
+      <h2>What Ireland is <span class="script">buying</span></h2>
+      <p class="sub">Irish shop sales for clothes, shoes and textiles, from the CSO's monthly Retail Sales Index. This is what people spent in shops, not what they searched for.</p>
+      <div class="retail" id="retailTiles"><p class="small">Loading the latest CSO figures...</p></div>
+      <p class="small" id="retailNote"></p>
+    </div>
+  </section>
 </main>
 
 <footer>
@@ -228,7 +243,8 @@
   <ul id="sources">
     <li><strong>Sheet values are fictional.</strong> Trend list, unit costs and budget caps come from a Google Sheet read live at every question.</li>
     <li>Baselines: H&amp;M Personalized Fashion Recommendations dataset (Kaggle), womenswear, AW18 and AW19; licensed for non-commercial and academic use only. Stored summary generated <span id="sumDate">(shown after the first question)</span>.</li>
-    <li>Live interest: Wikipedia daily pageviews (Wikimedia REST API) and GDELT DOC 2.0 news volume. Exchange rate: Frankfurter, using European Central Bank reference rates.</li>
+    <li>Live interest: Wikipedia daily pageviews (Wikimedia REST API) and news volume, counted as Guardian articles (<a href="https://open-platform.theguardian.com/" target="_blank" rel="noopener">Powered by the Guardian Open Platform</a>) with GDELT DOC 2.0 as a backup. Exchange rate: Frankfurter, using European Central Bank reference rates.</li>
+    <li>Irish retail card: Central Statistics Office, Retail Sales Index (table RSM08), read live from the CSO's open data API; CC BY 4.0. It is context only and does not feed the BACK/TEST/PASS levels.</li>
     <li>All levels and numbers are computed by code from the published Decision Policy. The AI only explains them and never changes them.</li>
     <li>Runway content: official Dior and Loewe Instagram posts (embedded) and a link to chanel.com. Decorative cherries, hearts, lips, stars and leopard print are drawn in code for this page.</li>
     <li>AI can make mistakes; a person makes the final decision.</li>
@@ -255,11 +271,13 @@ TRENDS.forEach(([id, name]) => $("wiTrend").insertAdjacentHTML("beforeend", `<op
 // GDELT asks for one request every 5 seconds, so calls are spaced 5.5 s apart and kept for 15 minutes.
 const GDELT_TTL = 15 * 60 * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let QUERIES = null;
+let QUERIES = null, NEWS_SOURCE = "gdelt";
 async function readGdelt(onProgress) {
   if (!QUERIES) {
-    try { QUERIES = (await (await fetch(WORKER_URL + "/queries")).json()).queries || []; } catch { QUERIES = []; }
+    try { const j = await (await fetch(WORKER_URL + "/queries")).json(); QUERIES = j.queries || []; NEWS_SOURCE = j.news_source || "gdelt"; } catch { QUERIES = []; }
   }
+  // When the Worker reads the Guardian, the slow GDELT step is skipped (GDELT stays as the Worker's backup).
+  if (NEWS_SOURCE === "guardian") return {};
   const out = {}; let last = 0;
   for (let i = 0; i < QUERIES.length; i++) {
     const q = QUERIES[i], key = "gdelt:" + q;
@@ -278,6 +296,64 @@ async function readGdelt(onProgress) {
   return out;
 }
 
+// ---- Irish retail card (CSO RSM08, JSON-stat 2.0). Context only: it does not feed the decision policy. ----
+const CSO_URL = "https://ws.cso.ie/public/api.restful/PxStat.Data.Cube_API.ReadDataset/RSM08/JSON-stat/2.0/en";
+const FASHION = /textile|cloth|footwear|shoe|leather/i;
+
+// Pull the fashion rows out of a JSON-stat dataset. Labels are matched by name, not by code,
+// so it keeps working if the CSO renumbers them.
+function parseRetail(j) {
+  const ids = j.id, size = j.size, dim = (id) => j.dimension[id];
+  const cats = (id) => { const c = dim(id).category; const ix = Array.isArray(c.index) ? c.index : Object.keys(c.index || c.label).sort((a, b) => (c.index ? c.index[a] - c.index[b] : 0));
+    return ix.map((code) => ({ code, label: (c.label || {})[code] || code })); };
+  const timeId = j.role?.time?.[0] || ids.find((d) => /TLIST|month/i.test(d));
+  const statId = j.role?.metric?.[0] || ids.find((d) => /STATISTIC/i.test(d));
+  // choose the statistic: a value index, seasonally adjusted, not a percentage change
+  const stats = statId ? cats(statId) : [];
+  const score = (l) => (/%|percent|change/i.test(l) ? -9 : 0) + (/value/i.test(l) ? 2 : 0) + (/seasonal/i.test(l) && !/unadj|not seasonal/i.test(l) ? 1 : 0);
+  const stat = stats.slice().sort((a, b) => score(b.label) - score(a.label))[0];
+  const others = ids.filter((d) => d !== timeId && d !== statId);
+  const fashionDim = others.find((d) => cats(d).some((c) => FASHION.test(c.label)));
+  if (!timeId || !fashionDim) throw new Error("the CSO table layout has changed");
+  const months = cats(timeId);
+  const strides = ids.map((_, i) => size.slice(i + 1).reduce((a, b) => a * b, 1));
+  const pos = (id, code) => { const c = dim(id).category.index; return Array.isArray(c) ? c.indexOf(code) : c ? c[code] : 0; };
+  const val = (coords) => { let k = 0; ids.forEach((d, i) => { k += (coords[d] ?? 0) * strides[i]; }); const v = Array.isArray(j.value) ? j.value[k] : j.value[k];
+    return v == null ? null : Number(v); };
+  const fixed = {}; if (stat) fixed[statId] = pos(statId, stat.code);
+  others.filter((d) => d !== fashionDim).forEach((d) => { fixed[d] = 0; });
+  const series = cats(fashionDim).filter((c) => FASHION.test(c.label)).map((c) => {
+    const pts = months.map((m) => ({ month: m.label, v: val({ ...fixed, [fashionDim]: pos(fashionDim, c.code), [timeId]: pos(timeId, m.code) }) })).filter((p) => p.v != null);
+    return { label: c.label, pts };
+  }).filter((s) => s.pts.length);
+  return { stat: stat?.label || "", updated: j.updated || "", series };
+}
+
+function spark(pts) {
+  const p = pts.slice(-24), lo = Math.min(...p.map((x) => x.v)), hi = Math.max(...p.map((x) => x.v)), span = hi - lo || 1;
+  const xy = p.map((x, i) => `${(i / Math.max(1, p.length - 1) * 100).toFixed(1)},${(48 - (x.v - lo) / span * 44).toFixed(1)}`).join(" ");
+  return `<svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><polyline points="${xy}" fill="none" stroke="#c2192f" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+async function loadRetail() {
+  let j = null, via = "CSO";
+  try { const r = await fetch(CSO_URL, { signal: AbortSignal.timeout(20000) }); if (r.ok) j = await r.json(); } catch {}
+  if (!j) { try { const r = await fetch(WORKER_URL + "/retail", { signal: AbortSignal.timeout(25000) }); if (r.ok) { j = await r.json(); via = "CSO, via our Worker"; } } catch {} }
+  if (!j || j.error) { $("retailTiles").innerHTML = `<p class="small">The CSO figures could not be loaded just now. Try again later.</p>`; return; }
+  try {
+    const d = parseRetail(j);
+    $("retailTiles").innerHTML = d.series.map((s) => {
+      const last = s.pts[s.pts.length - 1], yr = s.pts.length > 12 ? s.pts[s.pts.length - 13] : null;
+      const yoy = yr && yr.v ? (last.v / yr.v - 1) * 100 : null;
+      return `<div class="rtile"><div class="nm">${esc(s.label)}</div><div class="big">${last.v.toFixed(1)}</div>
+        <div class="yoy">${yoy == null ? "" : (yoy >= 0 ? "+" : "") + yoy.toFixed(1) + "% on a year earlier"}</div>
+        <div class="small">${esc(last.month)}</div>${spark(s.pts)}</div>`;
+    }).join("") || `<p class="small">No clothing, footwear or textile rows were found in the CSO table.</p>`;
+    $("retailNote").textContent = `Index points (${d.stat || "CSO index"}); the line shows the last 24 months. Source: ${via}, table RSM08${d.updated ? ", updated " + when(d.updated) : ""}.`;
+  } catch (e) { $("retailTiles").innerHTML = `<p class="small">The CSO figures could not be read: ${esc(e.message)}.</p>`; }
+}
+loadRetail();
+
 async function ask(question, whatIf) {
   question = question.trim();
   if (!question) { $("status").textContent = "Please type a question."; return; }
@@ -286,7 +362,7 @@ async function ask(question, whatIf) {
     const gdelt = await readGdelt((i, n) => { $("status").textContent = `Reading live news volume from GDELT (${i} of ${n}). This only happens once every 15 minutes.`; });
     $("status").textContent = "Reading the Sheet, Wikipedia and the exchange rate, then asking the AI to explain...";
     const res = await fetch(WORKER_URL.replace(/\/$/, "") + "/ask", { method:"POST", headers:{ "content-type":"application/json" },
-      body: JSON.stringify({ question, what_if: whatIf || {}, gdelt, gdelt_tried: QUERIES.length > 0 }) });
+      body: JSON.stringify({ question, what_if: whatIf || {}, gdelt, gdelt_tried: NEWS_SOURCE !== "guardian" && QUERIES.length > 0 }) });
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
     render(data);
@@ -320,7 +396,7 @@ function render(d) {
     const b = r.baseline;
     const base = b ? `${b.tier}<br><span class="small">AW share ${(b.aw_share*100).toFixed(2)}%, AW index ${b.aw_index.toFixed(2)}, under-25 ${b.u25_vs_all.toFixed(2)}</span>` : "no baseline";
     const heat = r.heat_source === "rehearsal value" ? `${f2(r.heat)} (${r.heat_band})<br><span class="small">rehearsal value</span>`
-      : `${f2(r.heat)}${r.heat_band ? " (" + r.heat_band + ")" : ""}<br><span class="small">Wikipedia ${f2(r.wiki?.ratio)}, GDELT ${f2(r.gdelt?.ratio)}</span>`;
+      : `${f2(r.heat)}${r.heat_band ? " (" + r.heat_band + ")" : ""}<br><span class="small">Wikipedia ${f2(r.wiki?.ratio)}, ${esc(r.gdelt?.provider || "GDELT")} ${f2(r.gdelt?.ratio)}</span>`;
     const flags = r.flags.map((f) => `<span class="flag${f.startsWith("REHEARSAL") ? " reh" : ""}">${esc(f)}</span>`).join("");
     const src = [r.wiki?.source && `${r.wiki.source}${r.wiki.window ? ", " + r.wiki.window : ""}${r.wiki.read_at ? ", read " + when(r.wiki.read_at) : ""}${r.wiki.error ? " (failed: " + r.wiki.error + ")" : ""}`,
                  r.gdelt?.source && `${r.gdelt.source}${r.gdelt.window ? ", " + r.gdelt.window : ""}${r.gdelt.read_at ? ", read " + when(r.gdelt.read_at) : ""}${r.gdelt.error ? " (failed: " + r.gdelt.error + ")" : ""}`,
