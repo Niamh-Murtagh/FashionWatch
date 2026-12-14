@@ -217,7 +217,7 @@
       <div class="tablewrap">
       <table>
         <thead><tr>
-          <th>Trend</th><th>Level</th><th>Baseline (H&amp;M AW18/19)</th><th>Heat (live)</th>
+          <th>Trend</th><th>Level</th><th>Baseline (H&amp;M AW18/19)</th><th>Heat &#128293; (live)</th>
           <th class="num">Budget EUR</th><th class="num hide-sm">Units</th><th>Flags</th>
         </tr></thead>
         <tbody id="rows"></tbody>
@@ -400,7 +400,7 @@ function render(d) {
     const b = r.baseline;
     const base = b ? `${b.tier}<br><span class="small">AW share ${(b.aw_share*100).toFixed(2)}%, AW index ${b.aw_index.toFixed(2)}, under-25 ${b.u25_vs_all.toFixed(2)}</span>` : "no baseline";
     const heat = r.heat_source === "rehearsal value" ? `${f2(r.heat)} (${r.heat_band})<br><span class="small">rehearsal value</span>`
-      : `${f2(r.heat)}${r.heat_band ? " (" + r.heat_band + ")" : ""}<br><span class="small">Wikipedia ${f2(r.wiki?.ratio)}, ${esc(r.gdelt?.provider || "GDELT")} ${r.gdelt?.too_few ? "too rare to read" : f2(r.gdelt?.ratio)}</span>`;
+      : `${f2(r.heat)}${r.heat_band ? " (" + r.heat_band + (r.heat_band === "hot" ? " &#128293;" : "") + ")" : ""}<br><span class="small">Wikipedia ${f2(r.wiki?.ratio)}, ${esc(r.gdelt?.provider || "GDELT")} ${r.gdelt?.too_few ? "too rare to read" : f2(r.gdelt?.ratio)}</span>`;
     const flags = r.flags.map((f) => `<span class="flag${f.startsWith("REHEARSAL") ? " reh" : ""}">${esc(f)}</span>`).join("");
     const src = [r.wiki?.source && `${r.wiki.source}${r.wiki.window ? ", " + r.wiki.window : ""}${r.wiki.read_at ? ", read " + when(r.wiki.read_at) : ""}${r.wiki.error ? " (failed: " + r.wiki.error + ")" : ""}`,
                  r.gdelt?.source && `${r.gdelt.source}${r.gdelt.window ? ", " + r.gdelt.window : ""}${r.gdelt.read_at ? ", read " + when(r.gdelt.read_at) : ""}${r.gdelt.error ? " (failed: " + r.gdelt.error + ")" : ""}`,
