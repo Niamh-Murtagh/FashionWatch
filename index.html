@@ -230,7 +230,7 @@
   <section>
     <div class="card" id="retailCard">
       <h2>What Ireland is <span class="script">buying</span></h2>
-      <p class="sub">Irish shop sales for clothes, shoes and textiles, from the CSO's monthly Retail Sales Index. This is what people spent in shops, not what they searched for.</p>
+      <p class="sub">Irish shop sales for clothes, shoes and textiles, from the CSO's monthly Retail Sales Index. Department stores and all retail are shown for comparison. This is what people spent in shops, not what they searched for.</p>
       <div class="retail" id="retailTiles"><p class="small">Loading the latest CSO figures...</p></div>
       <p class="small" id="retailNote"></p>
     </div>
@@ -299,6 +299,9 @@ async function readGdelt(onProgress) {
 // ---- Irish retail card (CSO RSM08, JSON-stat 2.0). Context only: it does not feed the decision policy. ----
 const CSO_URL = "https://ws.cso.ie/public/api.restful/PxStat.Data.Cube_API.ReadDataset/RSM08/JSON-stat/2.0/en";
 const FASHION = /textile|cloth|footwear|shoe|leather/i;
+// shown next to the fashion row for comparison: department stores, and all retail as the benchmark
+const COMPARE = /^department stores|^all retail businesses$/i;
+const tidy = (l) => l.replace(/\s*\([^)]*\)\s*$/, "").replace(/^retail sale of /i, "").replace(/^./, (c) => c.toUpperCase());
 
 // Pull the fashion rows out of a JSON-stat dataset. Labels are matched by name, not by code,
 // so it keeps working if the CSO renumbers them.
@@ -310,7 +313,7 @@ function parseRetail(j) {
   const statId = j.role?.metric?.[0] || ids.find((d) => /STATISTIC/i.test(d));
   // choose the statistic: a value index, seasonally adjusted, not a percentage change
   const stats = statId ? cats(statId) : [];
-  const score = (l) => (/%|percent|change/i.test(l) ? -9 : 0) + (/value/i.test(l) ? 2 : 0) + (/seasonal/i.test(l) && !/unadj|not seasonal/i.test(l) ? 1 : 0);
+  const score = (l) => (/%|percent|change/i.test(l) ? -9 : 0) + (/value/i.test(l) ? 2 : 0) + (/adjusted/i.test(l) && !/unadjusted/i.test(l) ? 1 : 0);
   const stat = stats.slice().sort((a, b) => score(b.label) - score(a.label))[0];
   const others = ids.filter((d) => d !== timeId && d !== statId);
   const fashionDim = others.find((d) => cats(d).some((c) => FASHION.test(c.label)));
@@ -322,9 +325,10 @@ function parseRetail(j) {
     return v == null ? null : Number(v); };
   const fixed = {}; if (stat) fixed[statId] = pos(statId, stat.code);
   others.filter((d) => d !== fashionDim).forEach((d) => { fixed[d] = 0; });
-  const series = cats(fashionDim).filter((c) => FASHION.test(c.label)).map((c) => {
+  const picked = cats(fashionDim).filter((c) => FASHION.test(c.label)).concat(cats(fashionDim).filter((c) => COMPARE.test(c.label) && !FASHION.test(c.label)));
+  const series = picked.map((c) => {
     const pts = months.map((m) => ({ month: m.label, v: val({ ...fixed, [fashionDim]: pos(fashionDim, c.code), [timeId]: pos(timeId, m.code) }) })).filter((p) => p.v != null);
-    return { label: c.label, pts };
+    return { label: tidy(c.label), pts };
   }).filter((s) => s.pts.length);
   return { stat: stat?.label || "", updated: j.updated || "", series };
 }
@@ -349,7 +353,7 @@ async function loadRetail() {
         <div class="yoy">${yoy == null ? "" : (yoy >= 0 ? "+" : "") + yoy.toFixed(1) + "% on a year earlier"}</div>
         <div class="small">${esc(last.month)}</div>${spark(s.pts)}</div>`;
     }).join("") || `<p class="small">No clothing, footwear or textile rows were found in the CSO table.</p>`;
-    $("retailNote").textContent = `Index points (${d.stat || "CSO index"}); the line shows the last 24 months. Source: ${via}, table RSM08${d.updated ? ", updated " + when(d.updated) : ""}.`;
+    $("retailNote").textContent = `Index points, 2021 = 100 (${d.stat || "CSO index"}, value means euro sales, adjusted means seasonally adjusted); the line shows the last 24 months. Source: ${via}, table RSM08${d.updated ? ", updated " + when(d.updated) : ""}.`;
   } catch (e) { $("retailTiles").innerHTML = `<p class="small">The CSO figures could not be read: ${esc(e.message)}.</p>`; }
 }
 loadRetail();
