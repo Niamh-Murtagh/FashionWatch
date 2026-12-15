@@ -243,7 +243,7 @@
   <ul id="sources">
     <li><strong>Sheet values are fictional.</strong> Trend list, unit costs and budget caps come from a Google Sheet read live at every question.</li>
     <li>Baselines: H&amp;M Personalized Fashion Recommendations dataset (Kaggle), womenswear, AW18 and AW19; licensed for non-commercial and academic use only. Stored summary generated <span id="sumDate">(shown after the first question)</span>.</li>
-    <li>Live interest: Wikipedia daily pageviews (Wikimedia REST API) and news volume, counted as Guardian articles over the last 28 days vs the year; terms with under 52 articles a year are skipped (<a href="https://open-platform.theguardian.com/" target="_blank" rel="noopener">Powered by the Guardian Open Platform</a>) with GDELT DOC 2.0 as a backup. Exchange rate: Frankfurter, using European Central Bank reference rates.</li>
+    <li>Live interest: Wikipedia daily pageviews (Wikimedia REST API) and news volume, counted as Guardian articles over the last 28 days vs the year (<a href="https://open-platform.theguardian.com/" target="_blank" rel="noopener">Powered by the Guardian Open Platform</a>) with GDELT DOC 2.0 as a backup. Exchange rate: Frankfurter, using European Central Bank reference rates.</li>
     <li>Irish retail card: Central Statistics Office, Retail Sales Index (table RSM08), read live from the CSO's open data API; CC BY 4.0. It is context only and does not feed the BACK/TEST/PASS levels.</li>
     <li>All levels and numbers are computed by code from the published Decision Policy. The AI only explains them and never changes them.</li>
     <li>Runway content: official Dior and Loewe Instagram posts (embedded) and a link to chanel.com. Decorative cherries, hearts, lips, stars and leopard print are drawn in code for this page.</li>
@@ -400,7 +400,7 @@ function render(d) {
     const b = r.baseline;
     const base = b ? `${b.tier}<br><span class="small">AW share ${(b.aw_share*100).toFixed(2)}%, AW index ${b.aw_index.toFixed(2)}, under-25 ${b.u25_vs_all.toFixed(2)}</span>` : "no baseline";
     const heat = r.heat_source === "rehearsal value" ? `${f2(r.heat)} (${r.heat_band})<br><span class="small">rehearsal value</span>`
-      : `${f2(r.heat)}${r.heat_band ? " (" + r.heat_band + (r.heat_band === "hot" ? " &#128293;" : "") + ")" : ""}<br><span class="small">Wikipedia ${f2(r.wiki?.ratio)}, ${esc(r.gdelt?.provider || "GDELT")} ${r.gdelt?.too_few ? "too rare to read" : f2(r.gdelt?.ratio)}</span>`;
+      : `${f2(r.heat)}${r.heat_band ? " (" + r.heat_band + (r.heat_band === "hot" ? " &#128293;" : "") + ")" : ""}<br><span class="small">Wikipedia ${f2(r.wiki?.ratio)}, ${esc(r.gdelt?.provider || "GDELT")} ${f2(r.gdelt?.ratio)}</span>`;
     const flags = r.flags.map((f) => `<span class="flag${f.startsWith("REHEARSAL") ? " reh" : ""}">${esc(f)}</span>`).join("");
     const src = [r.wiki?.source && `${r.wiki.source}${r.wiki.window ? ", " + r.wiki.window : ""}${r.wiki.read_at ? ", read " + when(r.wiki.read_at) : ""}${r.wiki.error ? " (failed: " + r.wiki.error + ")" : ""}`,
                  r.gdelt?.source && `${r.gdelt.source}${r.gdelt.window ? ", " + r.gdelt.window : ""}${r.gdelt.read_at ? ", read " + when(r.gdelt.read_at) : ""}${r.gdelt.error ? " (failed: " + r.gdelt.error + ")" : ""}`,
