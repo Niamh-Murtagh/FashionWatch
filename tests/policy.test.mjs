@@ -55,6 +55,11 @@ const live = liveAll(1.0, 1.0); live.t01.gdelt = { ratio: null, error: "HTTP 429
 res = byId(runPolicy(sheet, summary, live, fxFlat));
 ok(res.t01.level === "TEST" && res.t01.flags.includes("no reading"), "one live source missing: no reading, capped at TEST");
 
+// 6b. A news term too rare to read: heat from Wikipedia alone, no cap
+const live2 = liveAll(1.5, 1.5); live2.t01.gdelt = { ratio: null, too_few: true, provider: "Guardian", articles_365d: 7 };
+res = byId(runPolicy(sheet, summary, live2, fxFlat));
+ok(res.t01.heat === 1.5 && !res.t01.flags.includes("no reading") && res.t01.flags.includes("news too rare: Wikipedia only"), "rare news term: heat = Wikipedia alone, not capped");
+
 // 7. Notes and rehearsal
 const sheet2 = sheet.map((r) => ({ ...r }));
 sheet2[1].notes = "HOLD: supplier issue"; sheet2[5].notes = "PRIORITY: board ask"; sheet2[4].rehearsal_heat = "1.5"; sheet2[0].rehearsal_budget = "10000";
