@@ -44,10 +44,12 @@ ok(res.t05.level === "BACK" && res.t08.level === "BACK", "Mid + hot = BACK");
 res = byId(runPolicy(sheet, summary, liveAll(0.5, 0.6), fxFlat));
 ok(res.t01.level === "TEST" && res.t05.level === "PASS", "cool: High = TEST, Mid = PASS");
 
-// 5. Exchange rate rule (3% weaker euro): non-hot BACK becomes TEST, hot BACK stays
-res = byId(runPolicy(sheet, summary, liveAll(1.0, 1.0), { latest: 1.04, avg90: 1.08 }));
+// 5. Exchange rate rule (5% weaker euro): non-hot BACK becomes TEST, hot BACK stays
+res = byId(runPolicy(sheet, summary, liveAll(1.0, 1.0), { latest: 1.02, avg90: 1.08 }));
 ok(res.t01.level === "TEST", "weak euro: steady BACK becomes TEST");
-res = byId(runPolicy(sheet, summary, liveAll(1.5, 1.5), { latest: 1.04, avg90: 1.08 }));
+res = byId(runPolicy(sheet, summary, liveAll(1.0, 1.0), { latest: 1.04, avg90: 1.08 }));
+ok(res.t01.level === "BACK", "euro 3.7% below average is under the 5% line: BACK stays");
+res = byId(runPolicy(sheet, summary, liveAll(1.5, 1.5), { latest: 1.02, avg90: 1.08 }));
 ok(res.t01.level === "BACK", "weak euro: hot BACK stays BACK");
 
 // 6. Missing data caps at TEST

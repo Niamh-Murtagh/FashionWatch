@@ -17,7 +17,7 @@ export const POLICY = {
   test_share: 0.25,
   hot_above: 1.2,
   cool_below: 0.9,
-  fx_drop: 0.03,
+  fx_drop: 0.05,
   season_fit_min: 0.9,
   // Confirmed by Niamh 13 Dec 2026: if every row in a tier hits its cap, leftover money does NOT move to the other tier
   // it stays as an unspent reserve (follows the 75/25 split literally).
@@ -35,7 +35,7 @@ export const POLICY = {
 export const POLICY_TEXT = `Decision Policy (applied by code, in this order):
 Heat = average of two ratios, each a recent mean divided by the trend's own long-run baseline (Wikipedia views: last 7 days vs 365-day median; news: Guardian articles per day over the last 28 days vs the 365-day daily average, or GDELT news volume, last 7 days vs its 12-month median, as backup). If a news term has fewer than 52 Guardian articles a year it is too rare to read, and heat is the Wikipedia ratio alone (no cap). Hot above 1.2, steady 0.9 to 1.2, cool below 0.9.
 Grid: High baseline: hot BACK, steady BACK, cool TEST. Mid: hot BACK, steady TEST, cool PASS. Low: hot TEST, steady PASS, cool PASS.
-1 Rehearsal values replace the live inputs for that row. 2 Grid gives the level. 3 If EUR/USD is 3% or more below its 90-day average, any BACK that is not hot becomes TEST. 4 If either live source fails for a row, show "no reading" and cap at TEST. 5 If aw_index is below 0.9, cap at TEST. 6 NOSUPPLY: means it cannot be BACK (capped at TEST, flagged to the founder); HOLD: forces PASS; PRIORITY: moves the row to the front of its ranking but never lifts a PASS. 7 Budget: EUR 250,000; BACK rows share 75%, TEST rows 25% (an empty tier's share goes to the other). Within a tier rank by baseline percentile times heat; top of n rows gets weight n, last gets 1; split by weight; no row exceeds its budget cap (excess passes to the next-ranked row). Tie-break: higher percentile, then lower unit cost. Units = spend divided by (unit cost in USD divided by EUR/USD rate).
+1 Rehearsal values replace the live inputs for that row. 2 Grid gives the level. 3 If EUR/USD is 5% or more below its 90-day average, any BACK that is not hot becomes TEST. 4 If either live source fails for a row, show "no reading" and cap at TEST. 5 If aw_index is below 0.9, cap at TEST. 6 NOSUPPLY: means it cannot be BACK (capped at TEST, flagged to the founder); HOLD: forces PASS; PRIORITY: moves the row to the front of its ranking but never lifts a PASS. 7 Budget: EUR 250,000; BACK rows share 75%, TEST rows 25% (an empty tier's share goes to the other). Within a tier rank by baseline percentile times heat; top of n rows gets weight n, last gets 1; split by weight; no row exceeds its budget cap (excess passes to the next-ranked row). Tie-break: higher percentile, then lower unit cost. Units = spend divided by (unit cost in USD divided by EUR/USD rate).
 Out of scope (the founder decides these outside this tool): menswear, kidswear, footwear, accessories, markdowns and pricing, store allocation, supplier negotiation, placing orders.`;
 
 const LEVEL_RANK = { PASS: 0, TEST: 1, BACK: 2 };
