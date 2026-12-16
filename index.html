@@ -94,7 +94,13 @@
   /* answer + table */
   .card { margin-top:20px; padding:22px; border-radius:22px; background:linear-gradient(180deg, var(--oxblood), var(--black-cherry)); border:1px solid var(--line); }
   .card h2 { font-size:2rem; margin-bottom:10px; }
-  #explain { white-space:pre-wrap; font-size:1.12rem; }
+  #explain { font-size:1.12rem; }
+  #explain p { margin:0 0 12px; }
+  #explain ul { margin:0 0 12px; padding-left:22px; }
+  #explain li { margin-bottom:4px; }
+  #explain li::marker { color:var(--cherry-hi); }
+  #explain strong { color:#fff0f2; font-weight:700; }
+  #explain h3 { font:400 1.5rem var(--display); text-transform:uppercase; letter-spacing:.04em; color:var(--text); margin:18px 0 8px; }
   .who { font-size:.9rem; color:var(--text-faint); margin-top:10px; font-style:italic; }
   .pills { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 14px; }
   .pill { background:var(--wine); color:var(--text); border:1px solid var(--cherry); border-radius:999px; padding:5px 13px; font-size:.95rem; }
@@ -359,6 +365,25 @@ async function loadRetail() {
 }
 loadRetail();
 
+// Light Markdown for the AI's answer: escapes everything first, then allows only
+// headings, **bold**, *italic*, "- " bullets and paragraphs (no links or raw HTML).
+function md(text) {
+  const inline = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<em>$2</em>");
+  const out = []; let list = null, para = [];
+  const flushPara = () => { if (para.length) { out.push("<p>" + para.map(inline).join("<br>") + "</p>"); para = []; } };
+  const flushList = () => { if (list) { out.push("<ul>" + list.map((li) => "<li>" + inline(li) + "</li>").join("") + "</ul>"); list = null; } };
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.trimEnd();
+    const h = line.match(/^#{1,6}\s+(.*)$/), li = line.match(/^\s*[-*\u2022]\s+(.*)$/) || line.match(/^\s*\d+[.)]\s+(.*)$/);
+    if (!line.trim()) { flushPara(); flushList(); }
+    else if (h) { flushPara(); flushList(); out.push("<h3>" + inline(h[1]) + "</h3>"); }
+    else if (li) { flushPara(); (list ||= []).push(li[1]); }
+    else { flushList(); para.push(line); }
+  }
+  flushPara(); flushList();
+  return out.join("");
+}
+
 async function ask(question, whatIf) {
   question = question.trim();
   if (!question) { $("status").textContent = "Please type a question."; return; }
@@ -382,7 +407,7 @@ async function ask(question, whatIf) {
 function render(d) {
   $("answerCard").hidden = false;
   const ex = d.explanation || {};
-  $("explain").textContent = ex.text || ex.note || "";
+  $("explain").innerHTML = md(ex.text || ex.note || "");
   $("who").textContent = ex.by ? `Answered by ${ex.by}.` : ex.provider ? `Explanation written by AI (${ex.provider}, ${ex.model}) from the computed table only.` : "";
   if (!d.table) { $("tableCard").hidden = true; return; }
 
