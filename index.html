@@ -85,9 +85,6 @@
   .chip { padding:8px 15px; font:600 1rem var(--serif); border-radius:999px; border:1px solid var(--line); background:var(--black-cherry); color:var(--text-dim); cursor:pointer; }
   .chip:hover { border-color:var(--cherry-hi); color:var(--text); background:var(--oxblood); }
   button:disabled { opacity:.4; cursor:wait; }
-  .whatif { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:16px; color:var(--text-dim); font-style:italic; }
-  .whatif select, .whatif input { padding:7px 10px; border-radius:10px; border:1px solid var(--line); background:#060001; color:var(--text); font:500 1rem var(--serif); }
-  .whatif input { width:100px; }
   #status { margin-top:12px; min-height:1.4em; color:var(--cherry-hi); font-style:italic; }
   .ai-line { margin-top:12px; font-size:.92rem; color:var(--text-faint); font-style:italic; }
 
@@ -196,16 +193,9 @@
       <div class="chips quick">
         <button class="chip" type="button" data-q="What should we do today? Give every trend's level, the reason, and the budget split.">What should we do today?</button>
         <button class="chip" type="button" data-q="Why is Chocolate brown at that level?">Why is Chocolate brown there?</button>
-        <button class="chip" type="button" data-whatif="1">Run the what-if below</button>
         <button class="chip" type="button" data-q="From the H&amp;M data, which colours lean most to autumn/winter?">Which colours lean to AW?</button>
         <button class="chip" type="button" data-q="From the H&amp;M data, do under-25 customers buy different colours in autumn/winter from all customers?">Do under-25s differ?</button>
         <button class="chip" type="button" data-q="How much should we spend on menswear footwear this autumn?">An out-of-scope question</button>
-      </div>
-      <div class="whatif">
-        What-if: set
-        <select id="wiTrend"></select>
-        heat to <input id="wiHeat" type="number" step="0.05" min="0" max="5" value="1.5">
-        and/or budget cap EUR <input id="wiBudget" type="number" step="1000" min="0" placeholder="(blank)">
       </div>
       <div id="status"></div>
       <div class="ai-line">Sign-off: you, the founder, when you commit your first AW27 range on 12 February 2027 (fictional date).</div>
@@ -264,15 +254,12 @@
 // The Worker URL is public; the AI key is NOT here (it is a Worker secret).
 const WORKER_URL = "https://aw27-trend-tool.niamh-m.workers.dev";
 
-const TRENDS = [["t01","Midnight navy"],["t02","Deep red"],["t03","Army green"],["t04","Creamy winter white"],
-                ["t05","Chocolate brown"],["t06","Checks"],["t07","Zebra print"],["t08","Fair Isle knits"]];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
 const eur = (n) => n == null ? "" : "EUR " + Math.round(n).toLocaleString("en-IE");
 const f2 = (n) => n == null ? "no reading" : Number(n).toFixed(2);
 const when = (iso) => iso ? new Date(iso).toLocaleString("en-IE", { dateStyle:"medium", timeStyle:"short" }) : "";
 
-TRENDS.forEach(([id, name]) => $("wiTrend").insertAdjacentHTML("beforeend", `<option value="${id}">${esc(name)}</option>`));
 
 // GDELT news volume is read here, in the visitor's browser, because GDELT blocks Cloudflare's shared addresses.
 // GDELT asks for one request every 5 seconds, so calls are spaced 5.5 s apart and kept for 15 minutes.
@@ -448,12 +435,7 @@ function render(d) {
 
 $("askForm").addEventListener("submit", (e) => { e.preventDefault(); ask($("q").value); });
 document.querySelectorAll(".quick button").forEach((b) => b.addEventListener("click", () => {
-  if (b.dataset.whatif) {
-    const id = $("wiTrend").value, name = $("wiTrend").selectedOptions[0].textContent;
-    const wi = {}; if ($("wiHeat").value !== "") wi.heat = Number($("wiHeat").value); if ($("wiBudget").value !== "") wi.budget = Number($("wiBudget").value);
-    const q = `What if ${name}'s heat were ${wi.heat ?? "unchanged"}${wi.budget != null ? " and its budget cap EUR " + wi.budget : ""}? What changes?`;
-    $("q").value = q; ask(q, { [id]: wi });
-  } else { $("q").value = b.dataset.q; ask(b.dataset.q); }
+  $("q").value = b.dataset.q; ask(b.dataset.q);
 }));
 
 // runway carousel arrows
