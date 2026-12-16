@@ -1,0 +1,323 @@
+{
+ "stat": "Retail Sales Index Value Adjusted",
+ "updated": "2026-11-27T11:00:00.000Z",
+ "saved_at": "2026-12-16T18:47:30.716Z",
+ "source": "CSO table RSM08 (CC BY 4.0), saved copy used only when the CSO API does not answer",
+ "series": [
+  {
+   "label": "Textiles, clothing and footwear",
+   "pts": [
+    {
+     "month": "2024 October",
+     "v": 137.1
+    },
+    {
+     "month": "2024 November",
+     "v": 134.1
+    },
+    {
+     "month": "2024 December",
+     "v": 135.7
+    },
+    {
+     "month": "2025 January",
+     "v": 131.5
+    },
+    {
+     "month": "2025 February",
+     "v": 135.6
+    },
+    {
+     "month": "2025 March",
+     "v": 135.8
+    },
+    {
+     "month": "2025 April",
+     "v": 136.8
+    },
+    {
+     "month": "2025 May",
+     "v": 137.5
+    },
+    {
+     "month": "2025 June",
+     "v": 130.2
+    },
+    {
+     "month": "2025 July",
+     "v": 134.2
+    },
+    {
+     "month": "2025 August",
+     "v": 133.2
+    },
+    {
+     "month": "2025 September",
+     "v": 142.6
+    },
+    {
+     "month": "2025 October",
+     "v": 135.5
+    },
+    {
+     "month": "2025 November",
+     "v": 133
+    },
+    {
+     "month": "2025 December",
+     "v": 138.1
+    },
+    {
+     "month": "2026 January",
+     "v": 140.6
+    },
+    {
+     "month": "2026 February",
+     "v": 138.5
+    },
+    {
+     "month": "2026 March",
+     "v": 138.7
+    },
+    {
+     "month": "2026 April",
+     "v": 136
+    },
+    {
+     "month": "2026 May",
+     "v": 136
+    },
+    {
+     "month": "2026 June",
+     "v": 141.4
+    },
+    {
+     "month": "2026 July",
+     "v": 141
+    },
+    {
+     "month": "2026 August",
+     "v": 141.6
+    },
+    {
+     "month": "2026 September",
+     "v": 139.1
+    },
+    {
+     "month": "2026 October",
+     "v": 141.4
+    }
+   ]
+  },
+  {
+   "label": "Department stores",
+   "pts": [
+    {
+     "month": "2024 October",
+     "v": 119.1
+    },
+    {
+     "month": "2024 November",
+     "v": 120.5
+    },
+    {
+     "month": "2024 December",
+     "v": 119.2
+    },
+    {
+     "month": "2025 January",
+     "v": 112.9
+    },
+    {
+     "month": "2025 February",
+     "v": 120.4
+    },
+    {
+     "month": "2025 March",
+     "v": 119.3
+    },
+    {
+     "month": "2025 April",
+     "v": 121.7
+    },
+    {
+     "month": "2025 May",
+     "v": 117.4
+    },
+    {
+     "month": "2025 June",
+     "v": 119.9
+    },
+    {
+     "month": "2025 July",
+     "v": 116.7
+    },
+    {
+     "month": "2025 August",
+     "v": 111.5
+    },
+    {
+     "month": "2025 September",
+     "v": 121.5
+    },
+    {
+     "month": "2025 October",
+     "v": 122.1
+    },
+    {
+     "month": "2025 November",
+     "v": 121.1
+    },
+    {
+     "month": "2025 December",
+     "v": 121.7
+    },
+    {
+     "month": "2026 January",
+     "v": 119.5
+    },
+    {
+     "month": "2026 February",
+     "v": 121
+    },
+    {
+     "month": "2026 March",
+     "v": 122.8
+    },
+    {
+     "month": "2026 April",
+     "v": 120.6
+    },
+    {
+     "month": "2026 May",
+     "v": 120.9
+    },
+    {
+     "month": "2026 June",
+     "v": 122.5
+    },
+    {
+     "month": "2026 July",
+     "v": 121.1
+    },
+    {
+     "month": "2026 August",
+     "v": 122.6
+    },
+    {
+     "month": "2026 September",
+     "v": 126.9
+    },
+    {
+     "month": "2026 October",
+     "v": 125.2
+    }
+   ]
+  },
+  {
+   "label": "All retail businesses",
+   "pts": [
+    {
+     "month": "2024 October",
+     "v": 122.9
+    },
+    {
+     "month": "2024 November",
+     "v": 123
+    },
+    {
+     "month": "2024 December",
+     "v": 125.4
+    },
+    {
+     "month": "2025 January",
+     "v": 124.3
+    },
+    {
+     "month": "2025 February",
+     "v": 126
+    },
+    {
+     "month": "2025 March",
+     "v": 125.2
+    },
+    {
+     "month": "2025 April",
+     "v": 128.4
+    },
+    {
+     "month": "2025 May",
+     "v": 126.2
+    },
+    {
+     "month": "2025 June",
+     "v": 127.1
+    },
+    {
+     "month": "2025 July",
+     "v": 127.1
+    },
+    {
+     "month": "2025 August",
+     "v": 127.2
+    },
+    {
+     "month": "2025 September",
+     "v": 127.5
+    },
+    {
+     "month": "2025 October",
+     "v": 126.7
+    },
+    {
+     "month": "2025 November",
+     "v": 127.6
+    },
+    {
+     "month": "2025 December",
+     "v": 127.8
+    },
+    {
+     "month": "2026 January",
+     "v": 129.5
+    },
+    {
+     "month": "2026 February",
+     "v": 129.3
+    },
+    {
+     "month": "2026 March",
+     "v": 129.4
+    },
+    {
+     "month": "2026 April",
+     "v": 129.9
+    },
+    {
+     "month": "2026 May",
+     "v": 130.4
+    },
+    {
+     "month": "2026 June",
+     "v": 131.4
+    },
+    {
+     "month": "2026 July",
+     "v": 133.5
+    },
+    {
+     "month": "2026 August",
+     "v": 134
+    },
+    {
+     "month": "2026 September",
+     "v": 134.1
+    },
+    {
+     "month": "2026 October",
+     "v": 134.6
+    }
+   ]
+  }
+ ]
+}
