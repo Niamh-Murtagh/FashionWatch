@@ -492,12 +492,20 @@ export async function buildResult(env, overrides = {}, browserGdelt = {}, browse
 const CSO_RSM08 = "https://ws.cso.ie/public/api.restful/PxStat.Data.Cube_API.ReadDataset/RSM08/JSON-stat/2.0/en";
 async function retail(h) {
   const key = new Request("https://cache.local/cso-rsm08");
+  const backupKey = new Request("https://cache.local/cso-rsm08-backup"); // last good copy, kept up to 30 days in case the CSO is down
   let res = await caches.default.match(key);
   if (!res) {
-    const r = await fetch(CSO_RSM08, { signal: AbortSignal.timeout(20000) });
-    if (!r.ok) return json({ error: `CSO answered HTTP ${r.status}` }, 502, h);
-    res = new Response(await r.text(), { headers: { "content-type": "application/json", "Cache-Control": "max-age=21600" } });
+    let r = null;
+    try { r = await fetch(CSO_RSM08, { signal: AbortSignal.timeout(20000) }); } catch {}
+    if (!r || !r.ok) {
+      const old = await caches.default.match(backupKey);
+      if (old) return new Response(old.body, { status: 200, headers: { ...h, "content-type": "application/json", "x-cso-copy": "backup" } });
+      return json({ error: `CSO answered ${r ? "HTTP " + r.status : "nothing (timed out)"}` }, 502, h);
+    }
+    const body = await r.text();
+    res = new Response(body, { headers: { "content-type": "application/json", "Cache-Control": "max-age=21600" } });
     await caches.default.put(key, res.clone());
+    await caches.default.put(backupKey, new Response(body, { headers: { "content-type": "application/json", "Cache-Control": "max-age=2592000" } }));
   }
   return new Response(res.body, { status: 200, headers: { ...h, "content-type": "application/json" } });
 }

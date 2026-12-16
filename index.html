@@ -333,22 +333,30 @@ function spark(pts) {
   return `<svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><polyline points="${xy}" fill="none" stroke="#c2192f" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
+// Where the card gets its figures, in order: the CSO live; our Worker (which asks the CSO for us);
+// the last copy this browser read; the saved copy in this site (retail_snapshot.json). The CSO API sometimes goes down.
+const RETAIL_KEY = "aw27-retail-v1";
 async function loadRetail() {
-  let j = null, via = "CSO";
-  try { const r = await fetch(CSO_URL, { signal: AbortSignal.timeout(20000) }); if (r.ok) j = await r.json(); } catch {}
-  if (!j) { try { const r = await fetch(WORKER_URL + "/retail", { signal: AbortSignal.timeout(25000) }); if (r.ok) { j = await r.json(); via = "CSO, via our Worker"; } } catch {} }
-  if (!j || j.error) { $("retailTiles").innerHTML = `<p class="small">The CSO figures could not be loaded just now. Try again later.</p>`; return; }
-  try {
-    const d = parseRetail(j);
-    $("retailTiles").innerHTML = d.series.map((s) => {
-      const last = s.pts[s.pts.length - 1], yr = s.pts.length > 12 ? s.pts[s.pts.length - 13] : null;
-      const yoy = yr && yr.v ? (last.v / yr.v - 1) * 100 : null;
-      return `<div class="rtile"><div class="nm">${esc(s.label)}</div><div class="big">${last.v.toFixed(1)}</div>
-        <div class="yoy">${yoy == null ? "" : (yoy >= 0 ? "+" : "") + yoy.toFixed(1) + "% on a year earlier"}</div>
-        <div class="small">${esc(last.month)}</div>${spark(s.pts)}</div>`;
-    }).join("") || `<p class="small">No clothing, footwear or textile rows were found in the CSO table.</p>`;
-    $("retailNote").textContent = `Index points, 2021 = 100 (${d.stat || "CSO index"}, value means euro sales, adjusted means seasonally adjusted); the line shows the last 24 months. Source: ${via}, table RSM08${d.updated ? ", updated " + when(d.updated) : ""}.`;
-  } catch (e) { $("retailTiles").innerHTML = `<p class="small">The CSO figures could not be read: ${esc(e.message)}.</p>`; }
+  let d = null, via = "CSO", saved = null, err = null;
+  for (const [url, label, ms] of [[CSO_URL, "CSO", 20000], [WORKER_URL + "/retail", "CSO, via our Worker", 25000]]) {
+    try { const r = await fetch(url, { signal: AbortSignal.timeout(ms) }); if (!r.ok) continue; const j = await r.json(); if (j.error) continue;
+      d = parseRetail(j); via = label; break; } catch (e) { if (/layout/.test(e.message)) err = e.message; }
+  }
+  if (d?.series.length) { try { localStorage.setItem(RETAIL_KEY, JSON.stringify({ ...d, saved_at: new Date().toISOString() })); } catch {} }
+  else {
+    try { const c = JSON.parse(localStorage.getItem(RETAIL_KEY) || "null"); if (c?.series?.length) { d = c; saved = c.saved_at; } } catch {}
+    if (!d) { try { const r = await fetch("retail_snapshot.json", { cache: "no-store" }); if (r.ok) { const c = await r.json(); if (c?.series?.length) { d = c; saved = c.saved_at; } } } catch {} }
+    if (d) via = "CSO, saved copy (the CSO's live service did not answer just now)";
+  }
+  if (!d) { $("retailTiles").innerHTML = `<p class="small">${err ? "The CSO figures could not be read: " + esc(err) + "." : "The CSO's data service is not answering just now, so these figures could not be loaded. Try again later."}</p>`; return; }
+  $("retailTiles").innerHTML = d.series.map((s) => {
+    const last = s.pts[s.pts.length - 1], yr = s.pts.length > 12 ? s.pts[s.pts.length - 13] : null;
+    const yoy = yr && yr.v ? (last.v / yr.v - 1) * 100 : null;
+    return `<div class="rtile"><div class="nm">${esc(s.label)}</div><div class="big">${last.v.toFixed(1)}</div>
+      <div class="yoy">${yoy == null ? "" : (yoy >= 0 ? "+" : "") + yoy.toFixed(1) + "% on a year earlier"}</div>
+      <div class="small">${esc(last.month)}</div>${spark(s.pts)}</div>`;
+  }).join("") || `<p class="small">No clothing, footwear or textile rows were found in the CSO table.</p>`;
+  $("retailNote").textContent = `Index points, 2021 = 100 (${d.stat || "CSO index"}, value means euro sales, adjusted means seasonally adjusted); the line shows the last 24 months. Source: ${via}, table RSM08${d.updated ? ", updated " + when(d.updated) : ""}${saved ? ", copy saved " + when(saved) : ""}.`;
 }
 loadRetail();
 
