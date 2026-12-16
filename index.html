@@ -109,7 +109,7 @@
   .lvl { font:400 .95rem var(--display); letter-spacing:.14em; padding:4px 12px; border-radius:999px; color:var(--text); display:inline-block; box-shadow:inset 0 1px 0 rgba(255,200,210,.25); }
   .BACK { background:radial-gradient(circle at 30% 20%, #e0394f, var(--back)); } .TEST { background:var(--test); } .PASS { background:var(--pass); }
   .flag { display:inline-block; font-size:.82rem; border:1px solid var(--line); border-radius:6px; padding:0 6px; margin:1px 3px 1px 0; color:var(--text-dim); }
-  .flag.reh { border-color:var(--cherry-hi); color:var(--cherry-hi); font-weight:700; }
+  .flag.reh { border:none; padding:0; font-size:.75rem; font-style:italic; color:var(--text-dim); opacity:.8; }
   .retail { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-top:8px; }
   .rtile { padding:16px; border-radius:18px; background:#0a0103; border:1px solid var(--line); }
   .rtile .nm { font:400 1.15rem/1.15 var(--display); letter-spacing:.05em; text-transform:uppercase; color:var(--text); min-height:2.4em; }
@@ -412,9 +412,9 @@ function render(d) {
   $("rows").innerHTML = rows.map((r) => {
     const b = r.baseline;
     const base = b ? `${b.tier}<br><span class="small">AW share ${(b.aw_share*100).toFixed(2)}%, AW index ${b.aw_index.toFixed(2)}, under-25 ${b.u25_vs_all.toFixed(2)}</span>` : "no baseline";
-    const heat = r.heat_source === "rehearsal value" ? `${f2(r.heat)} (${r.heat_band})<br><span class="small">rehearsal value</span>`
+    const heat = r.heat_source === "rehearsal value" ? `${f2(r.heat)} (${r.heat_band})`
       : `${f2(r.heat)}${r.heat_band ? " (" + r.heat_band + (r.heat_band === "hot" ? " &#128293;" : "") + ")" : ""}<br><span class="small">Wikipedia ${f2(r.wiki?.ratio)}, ${esc(r.gdelt?.provider || "GDELT")} ${r.gdelt?.too_few ? "too rare to read" : f2(r.gdelt?.ratio)}</span>`;
-    const flags = r.flags.map((f) => `<span class="flag${f.startsWith("REHEARSAL") ? " reh" : ""}">${esc(f)}</span>`).join("");
+    const flags = r.flags.map((f) => f.startsWith("REHEARSAL") ? `<span class="flag reh">rehearsal</span>` : `<span class="flag">${esc(f)}</span>`).join("");
     const src = [r.wiki?.source && `${r.wiki.source}${r.wiki.window ? ", " + r.wiki.window : ""}${r.wiki.read_at ? ", read " + when(r.wiki.read_at) : ""}${r.wiki.error ? " (failed: " + r.wiki.error + ")" : ""}`,
                  r.gdelt?.source && `${r.gdelt.source}${r.gdelt.window ? ", " + r.gdelt.window : ""}${r.gdelt.read_at ? ", read " + when(r.gdelt.read_at) : ""}${r.gdelt.error ? " (failed: " + r.gdelt.error + ")" : ""}`,
                  `Baseline: H&M summary (${d.meta.summary_meta.generated_on}), ${b ? b.level + " " + (b.level === "pattern" ? b.pattern : b.colour) : "no match"}`,
